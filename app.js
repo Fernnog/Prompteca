@@ -59,6 +59,95 @@ function haptic(ms = 10) {
   } catch (_) {}
 }
 
+/* ---------- Helpers Visuais (Motion, Validação Inline, Estados e Flash Cirúrgico) ---------- */
+function animateHide(el, cls = 'is-closing', fallbackMs = 200) {
+  if (!el || el.hidden) return;
+  const finish = () => {
+    if (el.dataset.closing !== '1') return;
+    delete el.dataset.closing;
+    el.classList.remove(cls);
+    el.hidden = true;
+  };
+  if (reducedMotionMQ.matches) {
+    delete el.dataset.closing;
+    el.classList.remove(cls);
+    el.hidden = true;
+    return;
+  }
+  el.dataset.closing = '1';
+  el.classList.add(cls);
+  el.addEventListener('animationend', finish, { once: true });
+  setTimeout(finish, fallbackMs);
+}
+
+function cancelHide(el, cls = 'is-closing') {
+  if (!el) return;
+  delete el.dataset.closing;
+  el.classList.remove(cls);
+  el.hidden = false;
+}
+
+function markInvalid(el, focusEl = el) {
+  if (!el) return;
+  el.classList.add('is-invalid');
+  (focusEl || el).setAttribute('aria-invalid', 'true');
+  (focusEl || el).focus();
+}
+
+function clearInvalid(el, targetEl = el) {
+  if (!el) return;
+  el.classList.remove('is-invalid');
+  (targetEl || el).removeAttribute('aria-invalid');
+}
+
+function syncClearSearchBtn() {
+  const clearBtn = $('#clearQ');
+  const qEl = $('#q');
+  if (clearBtn && qEl) clearBtn.hidden = !qEl.value;
+}
+
+function renderSkeletonList(count = 5) {
+  return Array.from({ length: count }, (_, i) => {
+    const w = 52 + ((i * 13) % 28);
+    return `<li class="item-skel" aria-hidden="true">
+      <span class="skel-bar skel-dot"></span>
+      <span class="skel-bar skel-title" style="max-width:${w}%"></span>
+      <span class="skel-bar skel-play"></span>
+    </li>`;
+  }).join('');
+}
+
+function renderEmptyState({ icon, title, desc, ctaAct = '', ctaLabel = '' }) {
+  const cta = ctaAct && ctaLabel
+    ? `<button class="empty-cta" type="button" data-empty-act="${ctaAct}">${esc(ctaLabel)}</button>`
+    : '';
+  return `<li class="empty-state">
+    <span class="empty-ic" aria-hidden="true">${icon}</span>
+    <p class="empty-title">${esc(title)}</p>
+    <p class="empty-desc">${esc(desc)}</p>
+    ${cta}
+  </li>`;
+}
+
+// Aplica/remove feedback 1-clique diretamente no nó da linha sem reconstruir toda a <ul>
+function triggerOneClickFlash(id) {
+  ui.flashIds.add(id);
+  const ul = $('#list');
+  const escId = CSS.escape(id);
+  const applyDom = (on) => {
+    ul?.querySelectorAll(`.play-btn[data-id="${escId}"]`).forEach(btn => {
+      const row = btn.closest('.item');
+      row?.classList.toggle('just-copied-flash', on);
+      btn.classList.toggle('is-copied', on);
+    });
+  };
+  applyDom(true);
+  setTimeout(() => {
+    ui.flashIds.delete(id);
+    applyDom(false);
+  }, 1200);
+}
+
 let unsubPrompts = null;
 let draft = null;
 let savedRange = { s: 0, e: 0 };
@@ -170,7 +259,11 @@ function syncPanelVisibility() {
   const root = $('#appRoot');
 
   if (panel) {
-    panel.hidden = !isOpen;
+    if (isOpen) {
+      cancelHide(panel, 'is-closing');
+    } else {
+      animateHide(panel, 'is-closing', 200);
+    }
     if (state.mode !== 'edit') {
       panel.classList.remove('panel-wide');
       clearTimeout(previewTimer);
@@ -220,26 +313,72 @@ document.addEventListener('selectionchange', () => {
 
 /* ---------- Conta ---------- */
 const userBtn = $('#userBtn'), pop = $('#authPop');
-function openPop(){ pop.hidden = false; userBtn.setAttribute('aria-expanded','true');
-  if(!state.user) setTimeout(()=>$('#email').focus(),0); }
-function closePop(){ pop.hidden = true; userBtn.setAttribute('aria-expanded','false'); }
-userBtn.addEventListener('click',()=> pop.hidden ? openPop() : closePop());
-document.addEventListener('mousedown',e=>{ if(!pop.hidden && !e.target.closest('.auth')) closePop(); });
-
-$('#loginForm').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const email=$('#email').value, senha=$('#senha').value, err=$('#authErr'), btn=$('#entrar');
-  if(!email.trim()||!senha){ err.textContent='Preencha e-mail e senha.'; return; }
-  err.textContent=''; btn.disabled=true; btn.textContent='Entrando…';
-  try{ await login(email,senha); $('#senha').value=''; closePop(); }
-  catch(ex){ err.textContent=authMessage(ex); }
-  finally{ btn.disabled=false; btn.textContent='Entrar'; }
+function openPop() {
+  cancelHide(pop, 'is-closing');
+  userBtn.setAttribute('aria-expanded', 'true');
+  if (!state.user) setTimeout(() => $('#email')?.focus(), 0);
+}
+function closePop() {
+  animateHide(pop, 'is-closing', 170);
+  userBtn.setAttribute('aria-expanded', 'false');
+}
+userBtn.addEventListener('click', () => (pop.hidden || pop.dataset.closing === '1') ? openPop() : closePop());
+document.addEventListener('mousedown', e => {
+  if (!pop.hidden && !e.target.closest('.auth')) closePop();
 });
-$('#sair').addEventListener('click',async()=>{
-  if(draft?.saving){ toast('Aguarde o salvamento terminar.'); return; }
-  if(state.mode==='edit' && dirty() && !state._leaveOk){ state._leaveOk=true; toast('Há alterações não salvas. Clique em Sair de novo para descartar.'); setTimeout(()=>state._leaveOk=false,3000); return; }
-  state._leaveOk=false; draft=null;
-  try{ await logout(); closePop(); toast('Você saiu'); }catch(e){ toast('Não foi possível sair. Tente de novo.'); }
+
+$('#email')?.addEventListener('input', e => clearInvalid(e.target));
+$('#senha')?.addEventListener('input', e => clearInvalid(e.target));
+
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const emailEl = $('#email'), senhaEl = $('#senha'), err = $('#authErr'), btn = $('#entrar');
+  const email = emailEl.value, senha = senhaEl.value;
+  clearInvalid(emailEl);
+  clearInvalid(senhaEl);
+  if (!email.trim() || !senha) {
+    err.textContent = 'Preencha e-mail e senha.';
+    if (!email.trim()) markInvalid(emailEl);
+    else markInvalid(senhaEl);
+    return;
+  }
+  err.textContent = '';
+  btn.disabled = true;
+  btn.textContent = 'Entrando…';
+  try {
+    await login(email, senha);
+    senhaEl.value = '';
+    closePop();
+  } catch (ex) {
+    err.textContent = authMessage(ex);
+    markInvalid(senhaEl);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Entrar';
+  }
+});
+
+$('#sair').addEventListener('click', async () => {
+  const outBtn = $('#sair');
+  if (draft?.saving) { toast('Aguarde o salvamento terminar.'); return; }
+  if (state.mode === 'edit' && dirty() && !state._leaveOk) {
+    state._leaveOk = true;
+    toast('Há alterações não salvas. Clique em Sair de novo para descartar.');
+    setTimeout(() => state._leaveOk = false, 3000);
+    return;
+  }
+  state._leaveOk = false;
+  draft = null;
+  if (outBtn) outBtn.disabled = true;
+  try {
+    await logout();
+    closePop();
+    toast('Você saiu');
+  } catch (e) {
+    toast('Não foi possível sair. Tente de novo.', '', { tone: 'error' });
+  } finally {
+    if (outBtn) outBtn.disabled = false;
+  }
 });
 
 watchAuth(user=>{
@@ -404,9 +543,7 @@ function markStepExecuted(targetId, parentId = null) {
 
   if (targetId === effParentId) {
     if (!subs.length) {
-      ui.flashIds.add(effParentId);
-      renderList();
-      setTimeout(() => { ui.flashIds.delete(effParentId); renderList(); }, 1200);
+      triggerOneClickFlash(effParentId);
       return;
     }
     ui.routineProgress.set(effParentId, new Set(['ROOT']));
@@ -479,7 +616,7 @@ async function handlePlay(id, event = null, parentId = null, triggerEl = null) {
     if (!ok) return;
     markStepExecuted(m.id, resolvedParentId);
     haptic(12);
-    toast(`“${m.name}” copiado em 1 clique!`, I.check);
+    toast(`“${m.name}” copiado em 1 clique!`, I.check, { tone: 'ok' });
     return;
   }
 
@@ -682,14 +819,58 @@ function renderList() {
   const isSearch = Boolean(q);
   const { byId, effParentId, mains, childrenMap } = resolveHierarchy(state.models);
   const subCount = state.models.length - mains.length;
-  $('#count').textContent = subCount > 0 ? `${mains.length} · ${subCount} sub${subCount>1?'s':''}` : String(state.models.length);
+  const isSignedIn = Boolean(state.user);
 
+  const countEl = $('#count');
+  const orgEl = $('#orgBtn');
+  const searchRow = $('#searchRow');
+  if (countEl) {
+    countEl.hidden = !isSignedIn;
+    if (subCount > 0) {
+      const unit = subCount > 1 ? 'subs' : 'sub';
+      countEl.innerHTML = `${mains.length} · ${subCount}<span class="count-unit"> ${unit}</span>`;
+      const fullLabel = `${mains.length} modelos principais e ${subCount} ${subCount > 1 ? 'subprompts' : 'subprompt'}`;
+      countEl.title = fullLabel;
+      countEl.setAttribute('aria-label', fullLabel);
+    } else {
+      countEl.textContent = String(state.models.length);
+      countEl.title = 'Total de modelos salvos';
+      countEl.removeAttribute('aria-label');
+    }
+  }
+  if (orgEl) orgEl.hidden = !isSignedIn || !state.models.length;
+  if (searchRow) searchRow.hidden = !isSignedIn;
+  syncClearSearchBtn();
   syncToggleAllBtn(getParentIdsWithSubs(childrenMap));
 
   const ul = $('#list');
-  if (!state.authReady || (state.user && !state.loaded)) { ul.innerHTML = '<li class="no-res">Carregando…</li>'; return; }
-  if (!state.user) { ul.innerHTML = '<li class="no-res">Entre na sua conta (ícone no canto superior direito) para acessar seus modelos.</li>'; return; }
-  if (!state.models.length) { ul.innerHTML = '<li class="no-res">Nenhum modelo salvo ainda. Clique em “+ Novo modelo” abaixo.</li>'; return; }
+  if (!state.authReady || (state.user && !state.loaded)) {
+    ul.setAttribute('aria-busy', 'true');
+    ul.innerHTML = renderSkeletonList(5);
+    return;
+  }
+  ul.removeAttribute('aria-busy');
+
+  if (!state.user) {
+    ul.innerHTML = renderEmptyState({
+      icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+      title: 'Acesse sua biblioteca',
+      desc: 'Entre na sua conta para sincronizar e executar seus modelos e subprompts.',
+      ctaAct: 'login',
+      ctaLabel: 'Entrar na conta'
+    });
+    return;
+  }
+  if (!state.models.length) {
+    ul.innerHTML = renderEmptyState({
+      icon: I.plus,
+      title: 'Nenhum modelo salvo ainda',
+      desc: 'Crie seu primeiro modelo com variáveis {{campo}} ou copie em 1 clique.',
+      ctaAct: 'new',
+      ctaLabel: '+ Criar primeiro modelo'
+    });
+    return;
+  }
 
   const renderBranch = (main, keyPrefix = 'tree', filterSubs = null, mainCtxOnly = false) => {
     const allSubs = childrenMap.get(main.id) || [];
@@ -779,7 +960,13 @@ function renderList() {
     });
 
     if (!groups.length) {
-      ul.innerHTML = '<li class="no-res">Nenhum modelo ou subprompt encontrado.</li>';
+      ul.innerHTML = renderEmptyState({
+        icon: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+        title: 'Nenhum resultado encontrado',
+        desc: `Nenhum modelo ou subprompt corresponde a “${state.query.trim()}”.`,
+        ctaAct: 'clear-search',
+        ctaLabel: 'Limpar busca'
+      });
       return;
     }
     html = groups.map(g => renderBranch(g.main, 'search', g.subs, g.mainCtxOnly)).join('');
@@ -823,6 +1010,20 @@ function renderList() {
 }
 
 $('#list').addEventListener('click', async e => {
+  const emptyBtn = e.target.closest('[data-empty-act]');
+  if (emptyBtn) {
+    const eAct = emptyBtn.dataset.emptyAct;
+    if (eAct === 'login') openPop();
+    else if (eAct === 'new') { rememberFocus(emptyBtn); openEditor(null); renderList(); }
+    else if (eAct === 'clear-search') {
+      const qEl = $('#q');
+      if (qEl) { qEl.value = ''; qEl.focus(); }
+      state.query = '';
+      renderList();
+    }
+    return;
+  }
+
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
 
@@ -851,10 +1052,17 @@ $('#list').addEventListener('click', async e => {
     const nextFav = !m.fav;
     m.fav = nextFav;
     renderList();
+    if (nextFav) {
+      const starBtn = $('#list')?.querySelector(`.fav-btn[data-id="${CSS.escape(id)}"]`);
+      if (starBtn) {
+        starBtn.classList.add('is-popping');
+        setTimeout(() => starBtn.classList.remove('is-popping'), 300);
+      }
+    }
     toggleFavPrompt(state.user.uid, id, nextFav).catch(err => {
       const cur = state.models.find(x => x.id === id);
       if (cur && cur.fav === nextFav) { cur.fav = !nextFav; renderList(); }
-      toast(saveMessage(err));
+      toast(saveMessage(err), '', { tone: 'error' });
     });
     toast(nextFav ? `“${m.name}” fixado nos favoritos` : 'Removido dos favoritos', I.star);
   }
@@ -894,7 +1102,7 @@ $('#list').addEventListener('click', async e => {
     saveRoutineSession();
     saveExpandedSession();
     deletePromptWithChildren(state.user.uid, id, childIds).catch(err => {
-      console.error(err); toast(saveMessage(err));
+      console.error(err); toast(saveMessage(err), '', { tone: 'error' });
     });
     toast(childIds.length ? `“${name}” excluído · ${childIds.length} sub(s) promovido(s)` : `“${name}” excluído`, I.trash);
     renderList(); renderMain();
@@ -903,8 +1111,19 @@ $('#list').addEventListener('click', async e => {
 
 $('#q').addEventListener('input', e => {
   state.query = e.target.value;
+  syncClearSearchBtn();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(renderList, 90);
+});
+
+$('#clearQ')?.addEventListener('click', () => {
+  const qEl = $('#q');
+  if (!qEl) return;
+  qEl.value = '';
+  state.query = '';
+  syncClearSearchBtn();
+  renderList();
+  qEl.focus();
 });
 
 /* ---------- Painel Modal Sob Demanda (Visualização/Preenchimento e Editor) ---------- */
@@ -993,13 +1212,19 @@ function renderMain(){
       grow(ta);
       ta.addEventListener('input', () => {
         vals[ta.dataset.f] = ta.value;
+        ta.closest('.slot')?.classList.remove('empty-warn');
+        ta.removeAttribute('aria-invalid');
         grow(ta);
         refreshPeek();
       });
     });
 
     const first = body.querySelector('.slot textarea');
-    if(first && !matchMedia('(hover:none)').matches) first.focus({preventScroll:true});
+    if (first && !matchMedia('(hover:none)').matches) {
+      first.focus({ preventScroll: true });
+    } else {
+      $('#panel')?.focus({ preventScroll: true });
+    }
 
     $('#goParentBtn')?.addEventListener('click', () => {
       state.current = parentModel.id;
@@ -1353,7 +1578,10 @@ function openEditor(id, recovered = null, defaultParentId = null){
   ta.value = draft.body;
   savedRange = { s: ta.value.length, e: ta.value.length };
 
-  nameIn.addEventListener('input', () => { draft.name = nameIn.value; });
+  nameIn.addEventListener('input', () => {
+    draft.name = nameIn.value;
+    clearInvalid(nameIn);
+  });
   nameIn.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); ta.focus(); }
   });
@@ -1364,6 +1592,7 @@ function openEditor(id, recovered = null, defaultParentId = null){
   });
 
   ta.addEventListener('input', () => {
+    clearInvalid($('#editorBox'), ta);
     if (
       pasteActionSnapshot &&
       ta.value.slice(pasteActionSnapshot.start, pasteActionSnapshot.end) !== pasteActionSnapshot.expected
@@ -1419,6 +1648,8 @@ function openEditor(id, recovered = null, defaultParentId = null){
   // Preserva integralmente o foco original (Nome em modelos novos, textarea em edições)
   if (!matchMedia('(hover:none)').matches) {
     (isNew ? nameIn : (draft.view === 'preview' ? nameIn : ta)).focus({ preventScroll: true });
+  } else {
+    $('#panel')?.focus({ preventScroll: true });
   }
 }
 
@@ -1493,12 +1724,17 @@ function askFieldName() {
   const input = $('#fname');
   input.focus();
   input.select();
+  input.addEventListener('input', () => clearInvalid(input));
 
   const close = () => { tools.innerHTML = toolsIdle; bindAddFieldBtn(); };
   const cancel = () => { close(); ta.focus(); ta.setSelectionRange(r.s, r.e); };
   const confirm = () => {
     const name = input.value.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
-    if (!name) { toast('Dê um nome ao campo.'); input.focus(); return; }
+    if (!name) {
+      markInvalid(input);
+      toast('Dê um nome ao campo.', '', { tone: 'error' });
+      return;
+    }
     close();
     insertAt(ta, `{{${name}}}`, r.s, useSel ? r.e : r.s);
     syncEditor({ immediate: true });
@@ -1536,9 +1772,21 @@ async function saveDraft() {
   const d = draft;
   d.name = ($('#nameIn')?.value ?? d.name).trim();
   d.body = $('#ta')?.value ?? d.body;
-  if (!d.name) { toast('Dê um nome ao modelo.'); $('#nameIn')?.focus(); return; }
-  if (!d.body.trim()) { toast('O texto do prompt está vazio.'); $('#ta')?.focus(); return; }
-  if (d.body.length > 250000) { toast('Texto acima do limite de 250 mil caracteres.'); return; }
+  if (!d.name) {
+    markInvalid($('#nameIn'));
+    toast('Dê um nome ao modelo.', '', { tone: 'error' });
+    return;
+  }
+  if (!d.body.trim()) {
+    markInvalid($('#editorBox'), $('#ta'));
+    toast('O texto do prompt está vazio.', '', { tone: 'error' });
+    return;
+  }
+  if (d.body.length > 250000) {
+    markInvalid($('#editorBox'), $('#ta'));
+    toast('Texto acima do limite de 250 mil caracteres.', '', { tone: 'error' });
+    return;
+  }
 
   const uid = state.user.uid;
   const { childrenMap } = resolveHierarchy(state.models);
@@ -1643,7 +1891,7 @@ async function saveDraft() {
   renderList();
   renderMain();
   restoreFocus();
-  toast(d.isNew ? 'Modelo criado' : 'Modelo salvo', I.check);
+  toast(d.isNew ? 'Modelo criado' : 'Modelo salvo', I.check, { tone: 'ok' });
 }
 
 /* ---------- Área de Transferência, Cópia e Avanço de Sequência ---------- */
@@ -1675,9 +1923,14 @@ async function copyCurrent() {
   if (empty.length) {
     const slots = [...document.querySelectorAll('.slot')];
     const bad = slots.filter(s => empty.includes(s.querySelector('textarea').dataset.f));
-    bad.forEach(s => { s.classList.remove('empty-warn'); void s.offsetWidth; s.classList.add('empty-warn'); });
-    bad[0]?.querySelector('textarea').focus();
-    toast(empty.length === 1 ? `Preencha “${empty[0]}”` : `Faltam ${empty.length} campos`);
+    bad.forEach(s => s.classList.remove('empty-warn'));
+    if (bad.length) void document.body.offsetWidth;
+    bad.forEach(s => {
+      s.classList.add('empty-warn');
+      s.querySelector('textarea')?.setAttribute('aria-invalid', 'true');
+    });
+    bad[0]?.querySelector('textarea')?.focus();
+    toast(empty.length === 1 ? `Preencha “${empty[0]}”` : `Faltam ${empty.length} campos`, '', { tone: 'error' });
     return;
   }
 
@@ -1693,7 +1946,7 @@ async function copyCurrent() {
   haptic(12);
   renderMain();
   restoreFocus();
-  toast('Prompt copiado!', I.check);
+  toast('Prompt copiado!', I.check, { tone: 'ok' });
 }
 
 /* ---------- Menu Flutuante Centralizado (Dock) ---------- */
@@ -1750,28 +2003,40 @@ $('#dock').addEventListener('click', e => {
 
 /* ---------- Toast e Atalhos Globais ---------- */
 let toastTimer = null;
+let toastCleanTimer = null;
 function toast(msg, icon = '', opts = {}) {
   const el = $('#toast');
   if (!el) return;
-  const { action = null, duration = 2600 } = opts;
+  const { action = null, duration = 2600, tone = 'default' } = opts;
+
+  clearTimeout(toastTimer);
+  clearTimeout(toastCleanTimer);
 
   el.innerHTML = `${icon}<span>${esc(msg)}</span>` +
     (action ? `<button type="button" class="toast-act" id="toastAct">${esc(action.label)}</button>` : '');
   el.classList.toggle('has-action', Boolean(action));
+  el.classList.toggle('is-ok', tone === 'ok');
+  el.classList.toggle('is-error', tone === 'error');
   el.classList.add('show');
+
+  const hideToast = () => {
+    el.classList.remove('show');
+    toastCleanTimer = setTimeout(() => {
+      if (!el.classList.contains('show')) {
+        el.classList.remove('has-action', 'is-ok', 'is-error');
+      }
+    }, 240);
+  };
 
   if (action) {
     $('#toastAct')?.addEventListener('click', () => {
       clearTimeout(toastTimer);
-      el.classList.remove('show', 'has-action');
+      hideToast();
       action.onClick();
     }, { once: true });
   }
 
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    el.classList.remove('show', 'has-action');
-  }, duration);
+  toastTimer = setTimeout(hideToast, duration);
 }
 
 document.addEventListener('keydown', e => {
