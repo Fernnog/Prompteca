@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Prompteca</title>
-<meta name="theme-color" content="#f4f2ed" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
-<!-- Detecção síncrona do modo instalado (antes do CSS): fixa a splash e a barra de status em #f4f2ed,
-     a mesma cor do background_color do manifesto, para emendar com a splash nativa do Android. -->
+<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0e14" media="(prefers-color-scheme: dark)">
+<!-- Bootstrap síncrono de tema + detecção do modo instalado (antes do CSS): aplica preferência salva
+     e fixa a splash em #f4f2ed no standalone para emendar com a splash nativa do Android. -->
 <script>
 (function () {
   var d = document.documentElement;
+  try {
+    var saved = localStorage.getItem('prompteca_theme');
+    if (saved === 'light' || saved === 'dark') d.setAttribute('data-theme', saved);
+  } catch (_) {}
   window.__promptecaEndSplash = function () {
     d.classList.remove('splash-active');
     var metas = document.querySelectorAll('meta[name="theme-color"][data-theme-orig]');
@@ -41,11 +45,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"></noscript>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <!-- Download paralelo dos módulos ES.
      ATENÇÃO NO DEPLOY: as versões abaixo devem ser idênticas às do <script type="module"> e dos imports em app.js.
      Ao mudar firebase.js ou markdown.js, suba também a versão de app.js (o import muda) e a daqui. -->
-<link rel="modulepreload" href="app.js?v=8">
+<link rel="modulepreload" href="app.js?v=9">
 <link rel="modulepreload" href="firebase.js?v=3">
 <link rel="modulepreload" href="markdown.js?v=4">
 <script defer src="pwa.js?v=3"></script>
@@ -99,6 +103,14 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>Sair
                 </button>
               </div>
+              <div class="theme-row">
+                <span class="theme-lbl">Tema</span>
+                <div class="seg theme-seg" id="themeSeg" role="group" aria-label="Tema visual">
+                  <button type="button" class="seg-btn" data-theme-opt="system" aria-pressed="true">Auto</button>
+                  <button type="button" class="seg-btn" data-theme-opt="light" aria-pressed="false">Claro</button>
+                  <button type="button" class="seg-btn" data-theme-opt="dark" aria-pressed="false">Escuro</button>
+                </div>
+              </div>
               <div class="pop-pwa install-only" id="installPopWrap" hidden>
                 <button class="install-pop-btn" id="installPopBtn" type="button" hidden>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
@@ -115,12 +127,17 @@
           <label class="search-ic" for="q" aria-hidden="true">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </label>
-          <input id="q" type="search" placeholder="Buscar modelos ou subprompts…" aria-label="Buscar modelos ou subprompts" autocomplete="off">
+          <input id="q" type="search" placeholder="Buscar modelos…" aria-label="Buscar modelos ou subprompts" autocomplete="off">
           <button class="search-clear" id="clearQ" type="button" hidden aria-label="Limpar busca" title="Limpar busca">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </div>
         <button class="toggle-all-btn" id="toggleAllSubsBtn" type="button" aria-pressed="false" aria-label="Expandir todos os subprompts" title="Expandir todos os subprompts" hidden></button>
+      </div>
+      <div class="filter-bar" id="filterBar" role="tablist" aria-label="Filtrar modelos">
+        <button class="filter-chip" type="button" data-filter="all" aria-pressed="true">Todos</button>
+        <button class="filter-chip" type="button" data-filter="fav" aria-pressed="false">Favoritos</button>
+        <button class="filter-chip" type="button" data-filter="subs" aria-pressed="false">Subprompts</button>
       </div>
       <div class="install-bar install-only" id="installBar" role="region" aria-label="Instalação do aplicativo" hidden>
         <span class="install-bar-txt">Salvar Prompteca na tela inicial como app</span>
@@ -135,6 +152,7 @@
   </main>
 
   <section class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="title" tabindex="-1" hidden>
+    <div class="sheet-handle" id="sheetHandle" aria-hidden="true"><span></span></div>
     <div class="panel-head">
       <h1 id="title">Prompteca</h1>
       <span class="meta" id="meta"></span>
@@ -143,6 +161,7 @@
       </button>
     </div>
     <div class="panel-body" id="body"></div>
+    <footer class="panel-foot" id="panelFoot" hidden></footer>
   </section>
 
   <nav class="dock" id="dock" aria-label="Ações principais"></nav>
@@ -150,6 +169,6 @@
 </div>
 <div class="scrim" id="scrim"></div>
 
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
