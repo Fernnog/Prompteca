@@ -12,6 +12,7 @@ import {
 const I = {
   plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   play:'<svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>',
   edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg>',
   trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
   copy:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
@@ -46,6 +47,7 @@ const ui = {
   flashIds: new Set(),
   expandedIds: new Set(),     // Set<parentId> persistido na sessão
   organizeMode: false,
+  filter: 'all',
   returnFocusEl: null
 };
 
@@ -59,18 +61,24 @@ function haptic(ms = 10) {
   } catch (_) {}
 }
 
-/* ---------- Helpers Visuais (Motion, Validação Inline, Estados e Flash Cirúrgico) ---------- */
-function animateHide(el, cls = 'is-closing', fallbackMs = 200) {
+/* ---------- Helpers Visuais (Motion, Validação Inline, FLIP, Tema, Filtros e Flash Cirúrgico) ---------- */
+function animateHide(el, cls = 'is-closing', fallbackMs = 220) {
   if (!el || el.hidden) return;
   const finish = () => {
     if (el.dataset.closing !== '1') return;
     delete el.dataset.closing;
-    el.classList.remove(cls);
+    el.classList.remove(cls, 'is-dragging');
+    el.style.removeProperty('--sheet-from-y');
+    el.style.transform = '';
+    el.style.transition = '';
     el.hidden = true;
   };
   if (reducedMotionMQ.matches) {
     delete el.dataset.closing;
-    el.classList.remove(cls);
+    el.classList.remove(cls, 'is-dragging');
+    el.style.removeProperty('--sheet-from-y');
+    el.style.transform = '';
+    el.style.transition = '';
     el.hidden = true;
     return;
   }
@@ -83,7 +91,10 @@ function animateHide(el, cls = 'is-closing', fallbackMs = 200) {
 function cancelHide(el, cls = 'is-closing') {
   if (!el) return;
   delete el.dataset.closing;
-  el.classList.remove(cls);
+  el.classList.remove(cls, 'is-dragging');
+  el.style.removeProperty('--sheet-from-y');
+  el.style.transform = '';
+  el.style.transition = '';
   el.hidden = false;
 }
 
@@ -129,7 +140,8 @@ function renderEmptyState({ icon, title, desc, ctaAct = '', ctaLabel = '' }) {
   </li>`;
 }
 
-// Aplica/remove feedback 1-clique diretamente no nó da linha sem reconstruir toda a <ul>
+// 1-Clique Morph: troca ícone do .play-btn para I.check + pulso na linha e restaura em 1100ms sem destruir o DOM
+const flashTimers = new Map();
 function triggerOneClickFlash(id) {
   ui.flashIds.add(id);
   const ul = $('#list');
@@ -137,16 +149,189 @@ function triggerOneClickFlash(id) {
   const applyDom = (on) => {
     ul?.querySelectorAll(`.play-btn[data-id="${escId}"]`).forEach(btn => {
       const row = btn.closest('.item');
-      row?.classList.toggle('just-copied-flash', on);
-      btn.classList.toggle('is-copied', on);
+      if (on) {
+        row?.classList.remove('just-copied-flash');
+        btn.classList.remove('is-copied');
+        void btn.offsetWidth;
+        row?.classList.add('just-copied-flash');
+        btn.classList.add('is-copied');
+        btn.innerHTML = I.check;
+      } else {
+        row?.classList.remove('just-copied-flash');
+        btn.classList.remove('is-copied');
+        btn.innerHTML = btn.dataset.direct === '1' ? I.bolt : I.play;
+      }
     });
   };
   applyDom(true);
-  setTimeout(() => {
+  clearTimeout(flashTimers.get(id));
+  flashTimers.set(id, setTimeout(() => {
+    flashTimers.delete(id);
     ui.flashIds.delete(id);
     applyDom(false);
-  }, 1200);
+  }, 1100));
 }
+
+// FLIP Smooth Glide para reordenação e fixação nos favoritos (100% GPU: transform)
+function animateListFlip(fn) {
+  const ul = $('#list');
+  if (!ul || reducedMotionMQ.matches) {
+    fn();
+    return;
+  }
+  const listRect = ul.getBoundingClientRect();
+  const inView = (rect) => rect.bottom >= listRect.top - 80 && rect.top <= listRect.bottom + 80;
+  const beforeByFlip = new Map();
+  const beforeById = new Map();
+
+  ul.querySelectorAll('[data-flip-id]').forEach(el => {
+    const rect = el.getBoundingClientRect();
+    const entry = { top: rect.top, visible: inView(rect) };
+    beforeByFlip.set(el.dataset.flipId, entry);
+    if (el.dataset.itemId && !beforeById.has(el.dataset.itemId)) {
+      beforeById.set(el.dataset.itemId, entry);
+    }
+  });
+
+  fn();
+
+  const moved = [];
+  ul.querySelectorAll('[data-flip-id]').forEach(el => {
+    const prev = beforeByFlip.get(el.dataset.flipId) || (el.dataset.itemId ? beforeById.get(el.dataset.itemId) : null);
+    if (!prev) return;
+    const nextRect = el.getBoundingClientRect();
+    const dy = prev.top - nextRect.top;
+    if (Math.abs(dy) < 1) return;
+    if (!prev.visible && !inView(nextRect)) return;
+    moved.push({ el, dy });
+  });
+
+  if (!moved.length) return;
+
+  moved.forEach(({ el, dy }) => {
+    el.style.transition = 'none';
+    el.style.transform = `translateY(${dy}px)`;
+  });
+
+  void ul.offsetHeight;
+
+  moved.forEach(({ el }) => {
+    el.style.transition = 'transform 260ms cubic-bezier(.22, 1, .36, 1)';
+    el.style.transform = 'translateY(0)';
+    const clean = () => {
+      el.style.transition = '';
+      el.style.transform = '';
+    };
+    el.addEventListener('transitionend', clean, { once: true });
+    setTimeout(clean, 300);
+  });
+}
+
+/* ---------- Controle de Tema (#themeSeg) ---------- */
+const THEME_KEY = 'prompteca_theme';
+const darkSchemeMQ = matchMedia('(prefers-color-scheme: dark)');
+
+function cacheThemeMetaDefaults() {
+  document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+    if (!meta.dataset.defaultColor) {
+      meta.dataset.defaultColor = meta.getAttribute('data-theme-orig') || meta.getAttribute('content') || '';
+    }
+  });
+}
+
+function normalizeThemePref(v) {
+  return (v === 'light' || v === 'dark') ? v : 'auto';
+}
+
+function readSavedTheme() {
+  try { return normalizeThemePref(localStorage.getItem(THEME_KEY)); }
+  catch (_) { return 'auto'; }
+}
+
+function syncThemeMeta(pref) {
+  cacheThemeMetaDefaults();
+  const root = document.documentElement;
+  const splashActive = root.classList.contains('splash-active');
+  const computedBg = getComputedStyle(root).getPropertyValue('--bg').trim();
+  const fallbackBg = (pref === 'dark' || (pref === 'auto' && darkSchemeMQ.matches)) ? '#0b0e14' : '#eef1f6';
+  const resolvedColor = computedBg || fallbackBg;
+
+  document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+    const targetColor = pref === 'auto'
+      ? (meta.dataset.defaultColor || resolvedColor)
+      : resolvedColor;
+    if (splashActive && meta.hasAttribute('data-theme-orig')) {
+      meta.setAttribute('data-theme-orig', targetColor);
+    } else {
+      meta.setAttribute('content', targetColor);
+    }
+  });
+}
+
+function applyTheme(pref, { persist = true } = {}) {
+  const normalized = normalizeThemePref(pref);
+  const root = document.documentElement;
+  if (normalized === 'light' || normalized === 'dark') root.dataset.theme = normalized;
+  else delete root.dataset.theme;
+  if (persist) {
+    try {
+      if (normalized === 'auto') localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, normalized);
+    } catch (_) {}
+  }
+  $('#themeSeg')?.querySelectorAll('[data-theme-opt]').forEach(btn => {
+    const active = normalizeThemePref(btn.dataset.themeOpt) === normalized;
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  syncThemeMeta(normalized);
+}
+
+$('#themeSeg')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-theme-opt]');
+  if (!btn) return;
+  applyTheme(btn.dataset.themeOpt, { persist: true });
+  haptic(8);
+});
+
+darkSchemeMQ.addEventListener('change', () => {
+  if (readSavedTheme() === 'auto') syncThemeMeta('auto');
+});
+
+applyTheme(readSavedTheme(), { persist: false });
+
+/* ---------- Barra de Filtros (#filterBar) ---------- */
+let filterAnimTimer = null;
+function triggerListFilterMotion() {
+  const ul = $('#list');
+  if (!ul || reducedMotionMQ.matches) return;
+  ul.classList.remove('is-filtering');
+  void ul.offsetWidth;
+  ul.classList.add('is-filtering');
+  clearTimeout(filterAnimTimer);
+  filterAnimTimer = setTimeout(() => ul.classList.remove('is-filtering'), 240);
+}
+
+function syncFilterBar() {
+  const bar = $('#filterBar');
+  if (!bar) return;
+  bar.hidden = !state.user;
+  bar.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.filter === ui.filter));
+  });
+}
+
+$('#filterBar')?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-filter]');
+  if (!btn) return;
+  const next = btn.dataset.filter;
+  const normalized = (next === 'fav' || next === 'subs') ? next : 'all';
+  if (normalized === ui.filter) return;
+  ui.filter = normalized;
+  syncFilterBar();
+  renderList();
+  triggerListFilterMotion();
+  haptic(8);
+});
 
 let unsubPrompts = null;
 let draft = null;
@@ -250,19 +435,43 @@ function loadExpandedSession(uid) {
   } catch (_) {}
 }
 
-/* ---------- Visibilidade do Modal, Inércia de Fundo e Gestão de Foco ---------- */
+/* ---------- Histórico de Camadas (Botão Voltar Android), Modal e Swipe-Down Bottom Sheet ---------- */
+let closingFromPop = false;
+let pendingBackCount = 0;
+
+if (history.state?.promptecaLayer) {
+  try { history.replaceState(null, ''); } catch (_) {}
+}
+
+function pushLayerHistory(layer) {
+  try { history.pushState({ promptecaLayer: layer }, ''); } catch (_) {}
+}
+
+function popLayerHistory(layer) {
+  if (closingFromPop) return;
+  try {
+    if (history.state?.promptecaLayer === layer) {
+      pendingBackCount++;
+      history.back();
+    }
+  } catch (_) {}
+}
+
 function syncPanelVisibility() {
   const isOpen = state.mode === 'edit' || state.mode === 'use';
   const panel = $('#panel');
   const side = $('#side');
   const scrim = $('#scrim');
   const root = $('#appRoot');
+  const wasOpen = Boolean(panel && !panel.hidden && panel.dataset.closing !== '1');
 
   if (panel) {
     if (isOpen) {
       cancelHide(panel, 'is-closing');
+      if (!wasOpen) pushLayerHistory('panel');
     } else {
-      animateHide(panel, 'is-closing', 200);
+      animateHide(panel, 'is-closing', 220);
+      if (wasOpen) popLayerHistory('panel');
     }
     if (state.mode !== 'edit') {
       panel.classList.remove('panel-wide');
@@ -273,7 +482,11 @@ function syncPanelVisibility() {
     }
   }
   if (side) side.toggleAttribute('inert', isOpen);
-  if (scrim) scrim.classList.toggle('on', isOpen);
+  if (scrim) {
+    scrim.style.transition = '';
+    scrim.style.opacity = '';
+    scrim.classList.toggle('on', isOpen);
+  }
   if (root) root.dataset.panelOpen = String(isOpen);
 }
 
@@ -303,6 +516,91 @@ function closePanel() {
 $('#closePanelBtn')?.addEventListener('click', closePanel);
 $('#scrim')?.addEventListener('click', closePanel);
 
+// Gesto touch passivo de arrastar para baixo no Bottom Sheet (#sheetHandle e .panel-head)
+function initSheetSwipeDismiss() {
+  const panel = $('#panel');
+  const scrim = $('#scrim');
+  if (!panel) return;
+  const targets = [$('#sheetHandle'), panel.querySelector('.panel-head')].filter(Boolean);
+  if (!targets.length) return;
+
+  let active = false, dragging = false, startY = 0, startX = 0, dy = 0, panelH = 400, centeredX = false;
+
+  const setPanelY = (y) => {
+    panel.style.transform = centeredX ? `translate(-50%, ${y}px)` : `translateY(${y}px)`;
+  };
+
+  const springBack = () => {
+    panel.classList.remove('is-dragging');
+    panel.style.removeProperty('--sheet-from-y');
+    if (scrim) { scrim.style.transition = ''; scrim.style.opacity = ''; }
+    if (reducedMotionMQ.matches) { panel.style.transition = ''; panel.style.transform = ''; return; }
+    panel.style.transition = 'transform 280ms cubic-bezier(.22, 1, .36, 1)';
+    setPanelY(0);
+    const cleanup = () => { panel.style.transition = ''; panel.style.transform = ''; };
+    panel.addEventListener('transitionend', cleanup, { once: true });
+    setTimeout(cleanup, 300);
+  };
+
+  const onStart = (e) => {
+    if (e.touches.length !== 1 || panel.hidden || panel.dataset.closing === '1') return;
+    if (e.target.closest('button, a, input, select, textarea')) return;
+    active = true; dragging = false; dy = 0;
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX;
+    const rect = panel.getBoundingClientRect();
+    panelH = rect.height || 400;
+    centeredX = rect.left > 12 && getComputedStyle(panel).transform !== 'none';
+  };
+
+  const onMove = (e) => {
+    if (!active || e.touches.length !== 1) return;
+    const rawDy = e.touches[0].clientY - startY;
+    const rawDx = Math.abs(e.touches[0].clientX - startX);
+    if (!dragging) {
+      if (rawDy <= 4) return;
+      if (rawDx > rawDy) { active = false; return; }
+      dragging = true;
+      panel.classList.add('is-dragging');
+      if (scrim) scrim.style.transition = 'none';
+    }
+    dy = Math.max(0, rawDy);
+    setPanelY(dy);
+    if (scrim) {
+      const ratio = Math.min(1, dy / Math.max(panelH * 0.8, 280));
+      scrim.style.opacity = String(Math.max(0, 1 - ratio * 0.85));
+    }
+  };
+
+  const onEnd = (e) => {
+    if (!active) return;
+    active = false;
+    if (!dragging) return;
+    dragging = false;
+    if (e.type === 'touchend' && dy > 90) {
+      panel.classList.remove('is-dragging');
+      panel.style.setProperty('--sheet-from-y', `${dy}px`);
+      panel.style.transform = '';
+      if (scrim) { scrim.style.transition = ''; scrim.style.opacity = ''; }
+      closePanel();
+      if (state.mode === 'edit' || state.mode === 'use') {
+        setPanelY(dy);
+        void panel.offsetHeight;
+        springBack();
+      }
+      return;
+    }
+    springBack();
+  };
+
+  targets.forEach(el => {
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: true });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    el.addEventListener('touchcancel', onEnd, { passive: true });
+  });
+}
+initSheetSwipeDismiss();
+
 document.addEventListener('selectionchange', () => {
   if (state.mode !== 'edit') return;
   const ta = $('#ta');
@@ -314,17 +612,35 @@ document.addEventListener('selectionchange', () => {
 /* ---------- Conta ---------- */
 const userBtn = $('#userBtn'), pop = $('#authPop');
 function openPop() {
+  const wasClosed = pop.hidden || pop.dataset.closing === '1';
   cancelHide(pop, 'is-closing');
   userBtn.setAttribute('aria-expanded', 'true');
+  if (wasClosed) pushLayerHistory('pop');
   if (!state.user) setTimeout(() => $('#email')?.focus(), 0);
 }
 function closePop() {
+  const wasOpen = !pop.hidden && pop.dataset.closing !== '1';
   animateHide(pop, 'is-closing', 170);
   userBtn.setAttribute('aria-expanded', 'false');
+  if (wasOpen) popLayerHistory('pop');
 }
 userBtn.addEventListener('click', () => (pop.hidden || pop.dataset.closing === '1') ? openPop() : closePop());
 document.addEventListener('mousedown', e => {
   if (!pop.hidden && !e.target.closest('.auth')) closePop();
+});
+
+window.addEventListener('popstate', () => {
+  if (pendingBackCount > 0) { pendingBackCount--; return; }
+  closingFromPop = true;
+  try {
+    if (!pop.hidden && pop.dataset.closing !== '1') { closePop(); return; }
+    if (state.mode === 'edit' || state.mode === 'use') {
+      closePanel();
+      if (state.mode === 'edit' || state.mode === 'use') pushLayerHistory('panel');
+    }
+  } finally {
+    closingFromPop = false;
+  }
 });
 
 $('#email')?.addEventListener('input', e => clearInvalid(e.target));
@@ -385,7 +701,7 @@ watchAuth(user=>{
   if(unsubPrompts){ unsubPrompts(); unsubPrompts=null; }
   state.user=user; state.authReady=true;
   state.models=[]; state.values={}; state.current=null; state.mode='list'; state.confirmKey=null; draft=null;
-  ui.peekOpenById={}; ui.organizeMode=false; syncOrganizeMode();
+  ui.peekOpenById={}; ui.organizeMode=false; ui.filter='all'; syncOrganizeMode(); syncFilterBar();
   loadRoutineSession(user?.uid);
   loadExpandedSession(user?.uid);
   userBtn.classList.toggle('on',!!user);
@@ -563,6 +879,7 @@ function markStepExecuted(targetId, parentId = null) {
   saveRoutineSession();
   renderList();
   renderDock();
+  triggerOneClickFlash(targetId);
 }
 
 function autoInheritParentFields(subModel, parentId) {
@@ -638,7 +955,7 @@ async function moveSubOrder(parentId, subId, dir) {
   subs.splice(targetIdx, 0, moved);
   subs.forEach((s, i) => { s.order = i; });
 
-  renderList();
+  animateListFlip(() => { renderList(); });
 
   // Devolve o foco ao botão clicado ou ao botão irmão caso tenha atingido o topo/base
   const ul = $('#list');
@@ -660,6 +977,17 @@ function getParentIdsWithSubs(childrenMap) {
   const ids = [];
   childrenMap.forEach((subs, pid) => {
     if (subs.length > 0) ids.push(pid);
+  });
+  return ids;
+}
+
+function getVisibleParentIdsWithSubs(mains, childrenMap) {
+  const ids = [];
+  mains.forEach(m => {
+    const subs = childrenMap.get(m.id) || [];
+    if (!subs.length) return;
+    if (ui.filter === 'fav' && !m.fav) return;
+    ids.push(m.id);
   });
   return ids;
 }
@@ -721,7 +1049,6 @@ function applyBranchDomState(parentId, expanded) {
 }
 
 function toggleBranch(parentId) {
-  // Guarda defensiva: durante a busca o estado expandido é efêmero e não altera ui.expandedIds
   if (!parentId || state.query.trim()) return;
   const willExpand = !ui.expandedIds.has(parentId);
   if (willExpand) ui.expandedIds.add(parentId);
@@ -730,20 +1057,20 @@ function toggleBranch(parentId) {
   applyBranchDomState(parentId, willExpand);
   saveExpandedSession();
 
-  const { childrenMap } = resolveHierarchy(state.models);
-  syncToggleAllBtn(getParentIdsWithSubs(childrenMap));
+  const { mains, childrenMap } = resolveHierarchy(state.models);
+  syncToggleAllBtn(getVisibleParentIdsWithSubs(mains, childrenMap));
   haptic(10);
 }
 
 $('#toggleAllSubsBtn')?.addEventListener('click', () => {
   if (state.query.trim()) return;
-  const { childrenMap } = resolveHierarchy(state.models);
-  const parentIds = getParentIdsWithSubs(childrenMap);
+  const { mains, childrenMap } = resolveHierarchy(state.models);
+  const parentIds = getVisibleParentIdsWithSubs(mains, childrenMap);
   if (!parentIds.length) return;
 
   const willExpandAll = !parentIds.every(id => ui.expandedIds.has(id));
   if (willExpandAll) parentIds.forEach(id => ui.expandedIds.add(id));
-  else ui.expandedIds.clear();
+  else parentIds.forEach(id => ui.expandedIds.delete(id));
 
   parentIds.forEach(id => applyBranchDomState(id, willExpandAll));
   saveExpandedSession();
@@ -764,17 +1091,25 @@ function renderItemHtml(m, opts = {}) {
 
   const n = m._fields ? m._fields.length : fieldsOf(m.body).length;
   const syncDot = m.pending ? `<span class="sync-dot" title="Sincronizando com a nuvem…"></span>` : '';
-  const badge = n > 0 ? `<span class="badge" title="${n} ${n===1?'campo variável':'campos variáveis'}">${n}</span>` : '';
+  const badge = n > 0
+    ? `<span class="meta-tag" title="${n} ${n === 1 ? 'campo variável' : 'campos variáveis'}">${n} ${n === 1 ? 'campo' : 'campos'}</span>`
+    : '';
   const originTag = parentName ? `<span class="sub-origin">↳ ${esc(parentName)}</span>` : '';
   const nextBadge = isNextStep ? `<span class="next-pill">Próximo passo</span>` : '';
   const stepIndicator = isSub && stepIdx !== null
     ? `<span class="step-num" title="Etapa ${stepIdx + 1} da sequência">${stepIdx + 1}</span>`
     : (isSub ? I.sub : '');
 
+  const metaParts = [nextBadge, badge, originTag].filter(Boolean);
+  const metaRowHtml = metaParts.length
+    ? `<span class="item-meta-row">${metaParts.join('')}</span>`
+    : '';
+
   const rowKey = `${keyPrefix}:${m.id}`;
   const isFlash = ui.flashIds.has(m.id);
+  const isDirect = n === 0;
 
-  const favBtn = `<button class="fav-btn ${m.fav?'on':''}" type="button" data-act="fav" data-id="${m.id}" aria-label="${m.fav?'Remover dos favoritos':'Favoritar'} ${esc(m.name)}" title="${m.fav?'Favorito (clique para remover)':'Fixar nos favoritos'}">${I.star}</button>`;
+  const favBtn = `<button class="fav-btn ${m.fav ? 'on' : ''}" type="button" data-act="fav" data-id="${m.id}" aria-label="${m.fav ? 'Remover dos favoritos' : 'Favoritar'} ${esc(m.name)}" title="${m.fav ? 'Favorito (clique para remover)' : 'Fixar nos favoritos'}">${I.star}</button>`;
 
   const word = childCount === 1 ? 'subprompt' : 'subprompts';
   const pillLabel = subPillText || String(childCount);
@@ -782,15 +1117,16 @@ function renderItemHtml(m, opts = {}) {
     ? `<button class="sub-toggle ${hasNextHidden ? 'has-next' : ''} ${isDoneHidden ? 'is-done' : ''}" type="button" data-act="toggle-sub" data-id="${m.id}" aria-expanded="${isExpanded}" aria-controls="subs-${m.id}" ${toggleDisabled ? 'disabled aria-disabled="true"' : ''} aria-label="${toggleDisabled ? `${childCount} ${word} exibidos na busca` : `${isExpanded ? 'Recolher' : 'Expandir'} ${childCount} ${word} de ${esc(m.name)}`}" title="${toggleDisabled ? 'Subprompts exibidos automaticamente na busca' : (isExpanded ? 'Recolher subprompts' : `Expandir ${childCount} ${word}`)}">${I.chev}<span>${esc(pillLabel)}</span></button>`
     : '';
 
-  const playTitle = n === 0
+  const playTitle = isDirect
     ? 'Copiar em 1-Clique (Shift+Clique para abrir painel)'
-    : `Preencher ${n} ${n===1?'campo':'campos'} e copiar`;
-  const playBtn = `<button class="play-btn ${n===0?'direct':''}" type="button" data-act="play" data-id="${m.id}" ${parentId?`data-parent="${parentId}"`:''} aria-label="Executar ${esc(m.name)}" title="${playTitle}">${I.play}</button>`;
+    : `Preencher ${n} ${n === 1 ? 'campo' : 'campos'} e copiar`;
+  const playIcon = isFlash ? I.check : (isDirect ? I.bolt : I.play);
+  const playBtn = `<button class="play-btn ${isDirect ? 'direct' : ''} ${isFlash ? 'is-copied' : ''}" type="button" data-act="play" data-id="${m.id}" data-direct="${isDirect ? '1' : '0'}" ${parentId ? `data-parent="${parentId}"` : ''} aria-label="Executar ${esc(m.name)}" title="${playTitle}">${playIcon}</button>`;
 
   const orderBtns = (isSub && canReorder && stepTotal > 1)
     ? `<span class="ord-grp">
-        <button class="ib ord" type="button" data-act="sub-up" data-parent="${parentId}" data-id="${m.id}" ${stepIdx===0?'disabled':''} aria-label="Mover ${esc(m.name)} para cima" title="Mover para cima">↑</button>
-        <button class="ib ord" type="button" data-act="sub-down" data-parent="${parentId}" data-id="${m.id}" ${stepIdx===stepTotal-1?'disabled':''} aria-label="Mover ${esc(m.name)} para baixo" title="Mover para baixo">↓</button>
+        <button class="ib ord" type="button" data-act="sub-up" data-parent="${parentId}" data-id="${m.id}" ${stepIdx === 0 ? 'disabled' : ''} aria-label="Mover ${esc(m.name)} para cima" title="Mover para cima">↑</button>
+        <button class="ib ord" type="button" data-act="sub-down" data-parent="${parentId}" data-id="${m.id}" ${stepIdx === stepTotal - 1 ? 'disabled' : ''} aria-label="Mover ${esc(m.name)} para baixo" title="Mover para baixo">↓</button>
       </span>`
     : '';
 
@@ -798,15 +1134,15 @@ function renderItemHtml(m, opts = {}) {
     ? `<button class="ib branch" type="button" data-act="sub-new" data-id="${m.id}" aria-label="Criar subprompt para ${esc(m.name)}" title="Criar subprompt vinculado">${I.branch}</button>`
     : '';
 
-  const warnText = childCount > 0 ? `<span class="warn-sub">${childCount} sub${childCount>1?'s':''} virar${childCount>1?'ão':'á'} principal</span>` : '';
+  const warnText = childCount > 0 ? `<span class="warn-sub">${childCount} sub${childCount > 1 ? 's' : ''} virar${childCount > 1 ? 'ão' : 'á'} principal</span>` : '';
   const acts = state.confirmKey === rowKey
     ? `<div class="confirm">${warnText}<button class="yes" type="button" data-act="del-yes" data-id="${m.id}">Excluir</button><button class="no" type="button" data-act="del-no">Não</button></div>`
     : `<div class="acts">${orderBtns}${branchBtn}<button class="ib" type="button" data-act="edit" data-id="${m.id}" aria-label="Editar ${esc(m.name)}" title="Editar">${I.edit}</button><button class="ib del" type="button" data-act="del" data-id="${m.id}" data-key="${rowKey}" aria-label="Excluir ${esc(m.name)}" title="Excluir">${I.trash}</button></div>`;
 
-  return `<${tag} class="item ${isSub?'is-sub':''} ${ctxOnly?'ctx-only':''} ${m.id===state.current?'active':''} ${wasCopied?'was-copied':''} ${isFlash?'just-copied-flash':''} ${isNextStep?'is-next-step':''}">
+  return `<${tag} class="item ${isSub ? 'is-sub' : ''} ${ctxOnly ? 'ctx-only' : ''} ${m.id === state.current ? 'active' : ''} ${wasCopied ? 'was-copied' : ''} ${isFlash ? 'just-copied-flash' : ''} ${isNextStep ? 'is-next-step' : ''}" data-flip-id="${rowKey}" data-item-id="${m.id}" style="--stagger-i:${stepIdx ?? 0}">
     ${favBtn}
-    <button class="open" type="button" data-act="open" data-id="${m.id}" ${parentId?`data-parent="${parentId}"`:''} title="Abrir ${esc(m.name)}">
-      ${syncDot}${stepIndicator}<span class="n">${esc(m.name)}</span>${originTag}${nextBadge}${badge}
+    <button class="open" type="button" data-act="open" data-id="${m.id}" ${parentId ? `data-parent="${parentId}"` : ''} title="Abrir ${esc(m.name)}">
+      <span class="item-body"><span class="item-title-row">${syncDot}${stepIndicator}<span class="n">${esc(m.name)}</span></span>${metaRowHtml}</span>
     </button>
     ${subToggleBtn}
     ${acts}
@@ -840,8 +1176,9 @@ function renderList() {
   }
   if (orgEl) orgEl.hidden = !isSignedIn || !state.models.length;
   if (searchRow) searchRow.hidden = !isSignedIn;
+  syncFilterBar();
   syncClearSearchBtn();
-  syncToggleAllBtn(getParentIdsWithSubs(childrenMap));
+  syncToggleAllBtn(getVisibleParentIdsWithSubs(mains, childrenMap));
 
   const ul = $('#list');
   if (!state.authReady || (state.user && !state.loaded)) {
@@ -878,7 +1215,6 @@ function renderList() {
     const { rSet, active, doneCount, nextInfo, isDone } = getRoutineStats(main.id, allSubs);
     const rootCopied = Boolean(allSubs.length > 0 && rSet && rSet.has('ROOT'));
 
-    // Prompts sem filhos continuam como <li> plano (DOM enxuto)
     if (!subsToRender.length) {
       return renderItemHtml(main, {
         tag: 'li',
@@ -898,7 +1234,7 @@ function renderList() {
       : (active ? `${doneCount}/${allSubs.length}` : String(allSubs.length));
 
     const mainHtml = renderItemHtml(main, {
-      tag: 'div', // Semântica HTML5 correta dentro de <li class="branch-group">
+      tag: 'div',
       isSub: false,
       ctxOnly: mainCtxOnly,
       keyPrefix,
@@ -948,11 +1284,40 @@ function renderList() {
     </li>`;
   };
 
+  const renderPinnedSub = (s) => {
+    const pid = effParentId(s);
+    const pName = (pid && byId.get(pid)?.name) || '';
+    const allSubs = (pid && childrenMap.get(pid)) || [];
+    const realIdx = allSubs.findIndex(x => x.id === s.id);
+    const rSet = pid ? getRoutineSet(pid) : null;
+    const nextInfo = pid ? getNextSubPrompt(pid, allSubs) : null;
+    return renderItemHtml(s, {
+      tag: 'li',
+      isSub: true,
+      parentId: pid,
+      parentName: pName,
+      stepIdx: realIdx !== -1 ? realIdx : null,
+      stepTotal: allSubs.length,
+      isNextStep: Boolean(nextInfo && nextInfo.sub.id === s.id),
+      wasCopied: Boolean(rSet && rSet.has(s.id)),
+      keyPrefix: 'fav-sub',
+      canReorder: false
+    });
+  };
+
   let html = '';
   if (q) {
     const groups = [];
     mains.forEach(main => {
       const subs = childrenMap.get(main.id) || [];
+      if (ui.filter === 'subs' && !subs.length) return;
+      if (ui.filter === 'fav') {
+        const mainHit = main.fav && main._normAll.includes(q);
+        const matchingSubs = subs.filter(s => (main.fav || s.fav) && s._normAll.includes(q));
+        if (mainHit) groups.push({ main, mainCtxOnly: false, subs: null });
+        else if (matchingSubs.length > 0) groups.push({ main, mainCtxOnly: !main.fav, subs: matchingSubs });
+        return;
+      }
       const mainHit = main._normAll.includes(q);
       const matchingSubs = subs.filter(s => s._normAll.includes(q));
       if (mainHit) groups.push({ main, mainCtxOnly: false, subs: null });
@@ -970,6 +1335,46 @@ function renderList() {
       return;
     }
     html = groups.map(g => renderBranch(g.main, 'search', g.subs, g.mainCtxOnly)).join('');
+  } else if (ui.filter === 'fav') {
+    const favMains = mains.filter(m => m.fav);
+    const pinnedSubShortcuts = state.models.filter(m => {
+      const pid = effParentId(m);
+      return pid && m.fav && !byId.get(pid)?.fav;
+    }).sort((a, b) => collator.compare(a.name, b.name));
+
+    if (!favMains.length && !pinnedSubShortcuts.length) {
+      ul.innerHTML = renderEmptyState({
+        icon: I.star,
+        title: 'Nenhum favorito ainda',
+        desc: 'Toque na estrela de qualquer modelo ou subprompt para fixá-lo aqui.',
+        ctaAct: 'reset-filter',
+        ctaLabel: 'Ver todos os modelos'
+      });
+      return;
+    }
+    html += `<li class="list-sec">${I.star}Fixados nos Favoritos</li>`;
+    html += favMains.map(m => renderBranch(m, 'fav')).join('');
+    html += pinnedSubShortcuts.map(renderPinnedSub).join('');
+  } else if (ui.filter === 'subs') {
+    const subMains = mains.filter(m => (childrenMap.get(m.id) || []).length > 0);
+    if (!subMains.length) {
+      ul.innerHTML = renderEmptyState({
+        icon: I.branch,
+        title: 'Nenhuma rotina com subprompts',
+        desc: 'Crie subprompts vinculados a um modelo principal para montar sequências em etapas.',
+        ctaAct: 'reset-filter',
+        ctaLabel: 'Ver todos os modelos'
+      });
+      return;
+    }
+    const favSubMains = subMains.filter(m => m.fav);
+    const regSubMains = subMains.filter(m => !m.fav);
+    if (favSubMains.length) {
+      html += `<li class="list-sec">${I.star}Fixados nos Favoritos</li>`;
+      html += favSubMains.map(m => renderBranch(m, 'fav')).join('');
+      if (regSubMains.length) html += `<li class="list-sec">Modelos com subprompts</li>`;
+    }
+    html += regSubMains.map(m => renderBranch(m, 'tree')).join('');
   } else {
     const favMains = mains.filter(m => m.fav);
     const regularMains = mains.filter(m => !m.fav);
@@ -981,26 +1386,7 @@ function renderList() {
     if (favMains.length || pinnedSubShortcuts.length) {
       html += `<li class="list-sec">${I.star}Fixados nos Favoritos</li>`;
       html += favMains.map(m => renderBranch(m, 'fav')).join('');
-      html += pinnedSubShortcuts.map(s => {
-        const pid = effParentId(s);
-        const pName = (pid && byId.get(pid)?.name) || '';
-        const allSubs = (pid && childrenMap.get(pid)) || [];
-        const realIdx = allSubs.findIndex(x => x.id === s.id);
-        const rSet = pid ? getRoutineSet(pid) : null;
-        const nextInfo = pid ? getNextSubPrompt(pid, allSubs) : null;
-        return renderItemHtml(s, {
-          tag: 'li',
-          isSub: true,
-          parentId: pid,
-          parentName: pName,
-          stepIdx: realIdx !== -1 ? realIdx : null,
-          stepTotal: allSubs.length,
-          isNextStep: Boolean(nextInfo && nextInfo.sub.id === s.id),
-          wasCopied: Boolean(rSet && rSet.has(s.id)),
-          keyPrefix: 'fav-sub',
-          canReorder: false
-        });
-      }).join('');
+      html += pinnedSubShortcuts.map(renderPinnedSub).join('');
       if (regularMains.length) html += `<li class="list-sec">Modelos</li>`;
     }
     html += regularMains.map(m => renderBranch(m, 'tree')).join('');
@@ -1020,6 +1406,11 @@ $('#list').addEventListener('click', async e => {
       if (qEl) { qEl.value = ''; qEl.focus(); }
       state.query = '';
       renderList();
+    } else if (eAct === 'reset-filter') {
+      ui.filter = 'all';
+      syncFilterBar();
+      renderList();
+      triggerListFilterMotion();
     }
     return;
   }
@@ -1027,31 +1418,18 @@ $('#list').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
 
-  if (act === 'toggle-sub') {
-    toggleBranch(id);
-    return;
-  }
-  if (act === 'open') {
-    openModelPanel(id, b.dataset.parent || null, b);
-  }
-  if (act === 'play') {
-    handlePlay(id, e, b.dataset.parent || null, b);
-  }
-  if (act === 'reset-seq') {
-    resetRoutineProgress(id);
-  }
-  if (act === 'sub-up') {
-    moveSubOrder(b.dataset.parent, id, -1);
-  }
-  if (act === 'sub-down') {
-    moveSubOrder(b.dataset.parent, id, 1);
-  }
+  if (act === 'toggle-sub') { toggleBranch(id); return; }
+  if (act === 'open') { openModelPanel(id, b.dataset.parent || null, b); }
+  if (act === 'play') { handlePlay(id, e, b.dataset.parent || null, b); }
+  if (act === 'reset-seq') { resetRoutineProgress(id); }
+  if (act === 'sub-up') { moveSubOrder(b.dataset.parent, id, -1); }
+  if (act === 'sub-down') { moveSubOrder(b.dataset.parent, id, 1); }
   if (act === 'fav') {
     const m = state.models.find(x => x.id === id);
     if (!m) return;
     const nextFav = !m.fav;
     m.fav = nextFav;
-    renderList();
+    animateListFlip(() => { renderList(); });
     if (nextFav) {
       const starBtn = $('#list')?.querySelector(`.fav-btn[data-id="${CSS.escape(id)}"]`);
       if (starBtn) {
@@ -1061,7 +1439,10 @@ $('#list').addEventListener('click', async e => {
     }
     toggleFavPrompt(state.user.uid, id, nextFav).catch(err => {
       const cur = state.models.find(x => x.id === id);
-      if (cur && cur.fav === nextFav) { cur.fav = !nextFav; renderList(); }
+      if (cur && cur.fav === nextFav) {
+        cur.fav = !nextFav;
+        animateListFlip(() => { renderList(); });
+      }
       toast(saveMessage(err), '', { tone: 'error' });
     });
     toast(nextFav ? `“${m.name}” fixado nos favoritos` : 'Removido dos favoritos', I.star);
@@ -1086,9 +1467,7 @@ $('#list').addEventListener('click', async e => {
     clearTimeout(state._ct);
     state._ct = setTimeout(() => { state.confirmKey = null; renderList(); }, 4500);
   }
-  if (act === 'del-no') {
-    state.confirmKey = null; renderList();
-  }
+  if (act === 'del-no') { state.confirmKey = null; renderList(); }
   if (act === 'del-yes') {
     state.confirmKey = null;
     const target = state.models.find(m => m.id === id);
@@ -1949,12 +2328,16 @@ async function copyCurrent() {
   toast('Prompt copiado!', I.check, { tone: 'ok' });
 }
 
-/* ---------- Menu Flutuante Centralizado (Dock) ---------- */
+/* ---------- Menu Flutuante (Dock da Lista) e Rodapé do Modal (#panelFoot) ---------- */
 function renderDock() {
   const dock = $('#dock');
-  if (!dock) return;
-  if (!state.user) { dock.hidden = true; dock.innerHTML = ''; return; }
-  dock.hidden = false;
+  const foot = $('#panelFoot');
+  if (!dock && !foot) return;
+  if (!state.user) {
+    if (dock) { dock.hidden = true; dock.innerHTML = ''; }
+    if (foot) { foot.hidden = true; foot.innerHTML = ''; }
+    return;
+  }
 
   const b = (act, icon, label, o = {}) =>
     `<button class="dk ${o.primary ? 'primary' : ''} ${o.cls || ''}" type="button" data-dk="${act}"${o.disabled ? ' disabled' : ''}${o.title ? ` title="${esc(o.title)}"` : ''} aria-label="${esc(label)}">` +
@@ -1963,25 +2346,45 @@ function renderDock() {
   const cur = state.models.find(x => x.id === state.current);
 
   if (state.mode === 'edit') {
-    dock.innerHTML = b('cancel', I.x, 'Cancelar') + sep +
+    const html = b('cancel', I.x, 'Cancelar') + sep +
       b('save', I.save, draft?.saving ? 'Salvando…' : 'Salvar', { primary: true, kbd: `${mod} S`, disabled: !!draft?.saving });
+    if (foot) {
+      foot.hidden = false;
+      foot.innerHTML = html;
+      if (dock) dock.hidden = true;
+    } else if (dock) {
+      dock.hidden = false;
+      dock.innerHTML = html;
+    }
   } else if (state.mode === 'use' && cur) {
-    dock.innerHTML = b('cancel', I.x, 'Fechar') + b('edit', I.edit, 'Editar') + sep +
+    const html = b('cancel', I.x, 'Fechar') + b('edit', I.edit, 'Editar') + sep +
       b('copy', I.copy, 'Copiar prompt', { primary: true, kbd: `${mod} ↵` });
+    if (foot) {
+      foot.hidden = false;
+      foot.innerHTML = html;
+      if (dock) dock.hidden = true;
+    } else if (dock) {
+      dock.hidden = false;
+      dock.innerHTML = html;
+    }
   } else {
-    const nextStep = getActiveRoutineNextStep();
-    const nextBtn = nextStep
-      ? b('next-step', I.play, `Próximo: ${nextStep.sub.name}`, {
-          cls: 'next-step-dk',
-          kbd: 'Alt ↵',
-          title: `Executar etapa ${nextStep.idx + 1}: ${nextStep.sub.name}`
-        }) + sep
-      : '';
-    dock.innerHTML = nextBtn + b('new', I.plus, 'Novo modelo', { primary: !nextStep });
+    if (foot) { foot.hidden = true; foot.innerHTML = ''; }
+    if (dock) {
+      dock.hidden = false;
+      const nextStep = getActiveRoutineNextStep();
+      const nextBtn = nextStep
+        ? b('next-step', I.play, `Próximo: ${nextStep.sub.name}`, {
+            cls: 'next-step-dk',
+            kbd: 'Alt ↵',
+            title: `Executar etapa ${nextStep.idx + 1}: ${nextStep.sub.name}`
+          }) + sep
+        : '';
+      dock.innerHTML = nextBtn + b('new', I.plus, 'Novo modelo', { primary: !nextStep });
+    }
   }
 }
 
-$('#dock').addEventListener('click', e => {
+function handleDockAction(e) {
   const btn = e.target.closest('[data-dk]');
   if (!btn) return;
   const act = btn.dataset.dk;
@@ -1999,7 +2402,10 @@ $('#dock').addEventListener('click', e => {
     const nextStep = getActiveRoutineNextStep();
     if (nextStep) handlePlay(nextStep.sub.id, e, nextStep.parentId, btn);
   }
-});
+}
+
+$('#dock')?.addEventListener('click', handleDockAction);
+$('#panelFoot')?.addEventListener('click', handleDockAction);
 
 /* ---------- Toast e Atalhos Globais ---------- */
 let toastTimer = null;
