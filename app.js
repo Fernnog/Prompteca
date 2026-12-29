@@ -346,7 +346,7 @@ function syncThemeMeta(pref) {
   const root = document.documentElement;
   const splashActive = root.classList.contains('splash-active');
   const computedBg = getComputedStyle(root).getPropertyValue('--bg').trim();
-  const fallbackBg = (pref === 'dark' || (pref === 'auto' && darkSchemeMQ.matches)) ? '#0b0e14' : '#e9edf5';
+  const fallbackBg = (pref === 'dark' || (pref === 'auto' && darkSchemeMQ.matches)) ? '#111317' : '#f1efea';
   const resolvedColor = computedBg || fallbackBg;
 
   document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
