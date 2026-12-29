@@ -103,6 +103,99 @@ svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:
 .search svg{width:16px;height:16px}
 .search input{border:0;background:transparent;outline:none;width:100%;color:var(--fg)}
 
+/* Linha da busca + botão global de expandir/recolher */
+.search-row{display:flex;align-items:center;gap:8px}
+.search{flex:1;min-width:0}
+
+.toggle-all-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;
+  height:40px;padding:0 12px;border-radius:10px;
+  border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  font-size:12.5px;font-weight:500;white-space:nowrap;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  transition:border-color .15s,color .15s,background .15s,transform .12s;
+}
+.toggle-all-btn:hover{border-color:var(--sub);color:var(--sub);background:var(--sub-soft)}
+.toggle-all-btn:active{transform:scale(.96)}
+.toggle-all-btn[aria-pressed="true"]{
+  background:var(--sub-soft);color:var(--sub);
+  border-color:color-mix(in srgb,var(--sub) 38%,transparent);font-weight:600;
+}
+.toggle-all-btn svg{width:16px;height:16px}
+
+/* Arquitetura de Grupos Expansíveis (HTML5 válido: li.branch-group > div.item + div.branch-children) */
+.branch-group{display:flex;flex-direction:column}
+.branch-children{
+  display:grid;
+  grid-template-rows:0fr;
+  opacity:0;
+  transition:grid-template-rows .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease;
+}
+.branch-group.is-expanded > .branch-children{
+  grid-template-rows:1fr;
+  opacity:1;
+}
+/* padding-inline + margin-inline negativo evita cortar :focus-visible sem criar altura em 0fr */
+.branch-children-inner{
+  overflow:hidden;min-height:0;
+  list-style:none;margin:0 -4px;padding:0 4px;
+  display:flex;flex-direction:column;gap:4px;
+  transition:padding-block .22s cubic-bezier(.2,.8,.2,1);
+}
+.branch-group.is-expanded > .branch-children > .branch-children-inner{
+  padding-top:4px;
+  padding-bottom:4px;
+}
+
+/* Mini barra de status da rotina dentro do grupo expandido (descongestiona a linha principal) */
+.routine-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-left:24px;padding:4px 8px 4px 10px;border-radius:8px;
+  background:color-mix(in srgb,var(--accent-soft) 55%,var(--surface-2));
+  border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));
+  font-size:11.5px;color:var(--muted);
+}
+.routine-bar.is-done{
+  background:color-mix(in srgb,var(--ok) 9%,var(--surface-2));
+  border-color:color-mix(in srgb,var(--ok) 32%,var(--line));
+}
+.routine-meta{font-weight:500;font-variant-numeric:tabular-nums}
+.routine-bar.is-done .routine-meta{color:var(--ok);font-weight:600}
+
+/* Botão-pílula de expansão individual no prompt principal */
+.sub-toggle{
+  position:relative;
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:none;
+  height:30px;min-width:40px;padding:0 8px;border-radius:8px;
+  background:var(--sub-soft);color:var(--sub);
+  border:1px solid color-mix(in srgb,var(--sub) 26%,transparent);
+  font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  transition:background .15s,border-color .15s,color .15s,transform .12s;
+}
+.sub-toggle:hover:not(:disabled){
+  background:color-mix(in srgb,var(--sub) 18%,transparent);
+  border-color:color-mix(in srgb,var(--sub) 46%,transparent);
+}
+.sub-toggle:active:not(:disabled){transform:scale(.94)}
+.sub-toggle:disabled{opacity:.6;cursor:default}
+.sub-toggle svg.chev{width:13px;height:13px;transition:transform .2s ease}
+.sub-toggle[aria-expanded="true"]{
+  background:color-mix(in srgb,var(--sub) 18%,transparent);
+  border-color:color-mix(in srgb,var(--sub) 45%,transparent);
+}
+.sub-toggle[aria-expanded="true"] svg.chev{transform:rotate(90deg)}
+
+/* Estados semânticos da pílula quando a rotina está em andamento ou concluída */
+.sub-toggle.has-next{
+  background:var(--accent-soft);color:var(--accent);
+  border-color:color-mix(in srgb,var(--accent) 48%,transparent);
+}
+.sub-toggle.is-done{
+  background:color-mix(in srgb,var(--ok) 14%,var(--surface));color:var(--ok);
+  border-color:color-mix(in srgb,var(--ok) 45%,transparent);
+}
+
 /* Lista e Seções */
 .list{list-style:none;margin:0;padding:10px 14px 100px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:4px}
 .list-sec{
@@ -403,13 +496,29 @@ svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:
   body{padding-block:10px;padding-inline:10px}
   .side-head{padding:14px 14px 10px}
   .list{padding:8px 10px 96px}
-  .fav-btn{opacity:.55}
+  .search{min-height:44px}
+  .toggle-all-btn{width:44px;height:44px;padding:0}
+  .toggle-all-lbl{display:none}
+  /* Desacoplamento visual vs hit-area: caixas equilibradas com alvos táteis >= 44-48px sem sobreposição */
+  .item{min-height:48px;gap:8px}
+  .open,.play-btn,.fav-btn,.sub-toggle,.toggle-all-btn,.reset-seq-btn{
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .fav-btn,.play-btn,.sub-toggle,.reset-seq-btn{position:relative}
+  .fav-btn{width:32px;height:32px;opacity:.55}
+  .fav-btn::after{content:"";position:absolute;inset:-8px -4px}
   .fav-btn.on{opacity:1}
-  .play-btn{width:34px;height:34px}
+  .sub-toggle{height:36px;min-width:44px;padding:0 10px;font-size:12px}
+  .sub-toggle::after{content:"";position:absolute;inset:-6px -2px}
+  .play-btn{width:36px;height:36px}
+  .play-btn::after{content:"";position:absolute;inset:-6px -4px}
+  .reset-seq-btn{min-height:34px;padding:4px 12px}
+  .reset-seq-btn::after{content:"";position:absolute;inset:-6px -4px}
   /* No mobile padrão, esconde ações secundárias até ativar "Organizar" */
   .acts{display:none}
   .side.organize-mode .item{flex-wrap:wrap;padding:6px 8px}
-  .side.organize-mode .open{flex:1 1 calc(100% - 84px)}
+  .side.organize-mode .open{flex:1 1 0;min-width:110px}
   .side.organize-mode .acts{
     display:flex;position:static;transform:none;opacity:1;pointer-events:auto;
     background:none!important;padding:4px 0 0 28px;width:100%;justify-content:flex-end;order:4;

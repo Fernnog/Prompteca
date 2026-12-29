@@ -21,7 +21,10 @@ const I = {
   x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   star:'<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
   branch:'<svg viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
-  sub:'<svg class="sub-ic" viewBox="0 0 24 24"><path d="M6 4v10a4 4 0 0 0 4 4h8"/><path d="m15 15 3 3-3 3"/></svg>'
+  sub:'<svg class="sub-ic" viewBox="0 0 24 24"><path d="M6 4v10a4 4 0 0 0 4 4h8"/><path d="m15 15 3 3-3 3"/></svg>',
+  chev:'<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  expandAll:'<svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>',
+  collapseAll:'<svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg>'
 };
 
 const FIELD_RE = /\{\{\s*([^{}]+?)\s*\}\}/g;
@@ -41,9 +44,20 @@ const ui = {
   peekOpenById: {},
   routineProgress: new Map(), // Map<parentId, Set<subId | 'ROOT'>>
   flashIds: new Set(),
+  expandedIds: new Set(),     // Set<parentId> persistido na sessão
   organizeMode: false,
   returnFocusEl: null
 };
+
+const reducedMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Feedback háptico leve no Android (respeita prefers-reduced-motion e falha silenciosamente onde não há suporte)
+function haptic(ms = 10) {
+  if (reducedMotionMQ.matches) return;
+  try {
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(ms);
+  } catch (_) {}
+}
 
 let unsubPrompts = null;
 let draft = null;
@@ -120,6 +134,29 @@ function loadRoutineSession(uid) {
       Object.entries(parsed.map).forEach(([pid, arr]) => {
         if (Array.isArray(arr) && arr.length) ui.routineProgress.set(pid, new Set(arr));
       });
+    }
+  } catch (_) {}
+}
+
+function saveExpandedSession() {
+  if (!state.user) return;
+  try {
+    sessionStorage.setItem(
+      `prompteca_expanded_${state.user.uid}`,
+      JSON.stringify(Array.from(ui.expandedIds))
+    );
+  } catch (_) {}
+}
+
+function loadExpandedSession(uid) {
+  ui.expandedIds.clear();
+  if (!uid) return;
+  try {
+    const raw = sessionStorage.getItem(`prompteca_expanded_${uid}`);
+    if (!raw) return;
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) {
+      arr.forEach(id => { if (typeof id === 'string') ui.expandedIds.add(id); });
     }
   } catch (_) {}
 }
@@ -211,6 +248,7 @@ watchAuth(user=>{
   state.models=[]; state.values={}; state.current=null; state.mode='list'; state.confirmKey=null; draft=null;
   ui.peekOpenById={}; ui.organizeMode=false; syncOrganizeMode();
   loadRoutineSession(user?.uid);
+  loadExpandedSession(user?.uid);
   userBtn.classList.toggle('on',!!user);
   userBtn.setAttribute('aria-label', user?`Conta: ${user.email}`:'Entrar');
   $('#loginForm').hidden=!!user; $('#acct').hidden=!user;
@@ -373,6 +411,8 @@ function markStepExecuted(targetId, parentId = null) {
     }
     ui.routineProgress.set(effParentId, new Set(['ROOT']));
     state.activeRoutineParentId = effParentId;
+    ui.expandedIds.add(effParentId);
+    saveExpandedSession();
   } else {
     let set = ui.routineProgress.get(effParentId);
     if (!set) {
@@ -438,6 +478,7 @@ async function handlePlay(id, event = null, parentId = null, triggerEl = null) {
     const ok = await writeClipboard(m.body.trim());
     if (!ok) return;
     markStepExecuted(m.id, resolvedParentId);
+    haptic(12);
     toast(`“${m.name}” copiado em 1 clique!`, I.check);
     return;
   }
@@ -477,12 +518,111 @@ async function moveSubOrder(parentId, subId, dir) {
   }
 }
 
+/* ---------- Expansão de Ramificações (Mutação Cirúrgica no DOM) ---------- */
+function getParentIdsWithSubs(childrenMap) {
+  const ids = [];
+  childrenMap.forEach((subs, pid) => {
+    if (subs.length > 0) ids.push(pid);
+  });
+  return ids;
+}
+
+function getRoutineStats(parentId, subs) {
+  const rSet = getRoutineSet(parentId);
+  const active = Boolean(subs.length > 0 && rSet && rSet.size > 0);
+  const doneCount = active ? subs.filter(s => rSet.has(s.id)).length : 0;
+  const nextInfo = active ? getNextSubPrompt(parentId, subs) : null;
+  const isDone = active && !nextInfo && doneCount === subs.length;
+  return { rSet, active, doneCount, nextInfo, isDone };
+}
+
+function syncToggleAllBtn(parentIdsWithSubs) {
+  const btn = $('#toggleAllSubsBtn');
+  if (!btn) return;
+  const hasSearch = Boolean(state.query.trim());
+  if (!state.user || !state.loaded || !parentIdsWithSubs.length || hasSearch) {
+    btn.hidden = true;
+    return;
+  }
+  btn.hidden = false;
+  const allExpanded = parentIdsWithSubs.every(id => ui.expandedIds.has(id));
+  const label = allExpanded ? 'Recolher tudo' : 'Expandir tudo';
+  const aria = allExpanded ? 'Recolher todos os subprompts' : 'Expandir todos os subprompts';
+  btn.setAttribute('aria-pressed', String(allExpanded));
+  btn.setAttribute('aria-label', aria);
+  btn.title = aria;
+  btn.innerHTML = `${allExpanded ? I.collapseAll : I.expandAll}<span class="toggle-all-lbl">${label}</span>`;
+}
+
+function applyBranchDomState(parentId, expanded) {
+  const ul = $('#list');
+  if (!ul) return;
+  const { byId, childrenMap } = resolveHierarchy(state.models);
+  const main = byId.get(parentId);
+  const subs = childrenMap.get(parentId) || [];
+  const { active, doneCount, nextInfo, isDone } = getRoutineStats(parentId, subs);
+  const count = subs.length;
+  const word = count === 1 ? 'subprompt' : 'subprompts';
+  const name = main?.name || 'modelo';
+
+  ul.querySelectorAll(`.branch-group[data-parent-id="${CSS.escape(parentId)}"]`).forEach(group => {
+    group.classList.toggle('is-expanded', expanded);
+    const childrenWrap = group.querySelector(':scope > .branch-children');
+    if (childrenWrap) childrenWrap.toggleAttribute('inert', !expanded);
+
+    const btn = group.querySelector(`[data-act="toggle-sub"][data-id="${CSS.escape(parentId)}"]`);
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(expanded));
+      btn.classList.toggle('has-next', !expanded && Boolean(nextInfo));
+      btn.classList.toggle('is-done', !expanded && isDone);
+      const actionLabel = expanded ? 'Recolher' : 'Expandir';
+      const statusSuffix = active ? ` (${doneCount} de ${count} concluídas)` : '';
+      btn.setAttribute('aria-label', `${actionLabel} ${count} ${word} de ${name}${statusSuffix}`);
+      btn.title = expanded ? 'Recolher subprompts' : `Expandir ${count} ${word}${statusSuffix}`;
+    }
+  });
+}
+
+function toggleBranch(parentId) {
+  // Guarda defensiva: durante a busca o estado expandido é efêmero e não altera ui.expandedIds
+  if (!parentId || state.query.trim()) return;
+  const willExpand = !ui.expandedIds.has(parentId);
+  if (willExpand) ui.expandedIds.add(parentId);
+  else ui.expandedIds.delete(parentId);
+
+  applyBranchDomState(parentId, willExpand);
+  saveExpandedSession();
+
+  const { childrenMap } = resolveHierarchy(state.models);
+  syncToggleAllBtn(getParentIdsWithSubs(childrenMap));
+  haptic(10);
+}
+
+$('#toggleAllSubsBtn')?.addEventListener('click', () => {
+  if (state.query.trim()) return;
+  const { childrenMap } = resolveHierarchy(state.models);
+  const parentIds = getParentIdsWithSubs(childrenMap);
+  if (!parentIds.length) return;
+
+  const willExpandAll = !parentIds.every(id => ui.expandedIds.has(id));
+  if (willExpandAll) parentIds.forEach(id => ui.expandedIds.add(id));
+  else ui.expandedIds.clear();
+
+  parentIds.forEach(id => applyBranchDomState(id, willExpandAll));
+  saveExpandedSession();
+  syncToggleAllBtn(parentIds);
+  haptic(10);
+});
+
 /* ---------- Renderização da Lista Principal ---------- */
 function renderItemHtml(m, opts = {}) {
   const {
+    tag = 'li',
     isSub = false, parentId = null, parentName = '', stepIdx = null, stepTotal = 0,
-    isNextStep = false, wasCopied = false, showReset = false,
-    ctxOnly = false, keyPrefix = 'tree', childCount = 0, canReorder = false
+    isNextStep = false, wasCopied = false,
+    ctxOnly = false, keyPrefix = 'tree', childCount = 0, canReorder = false,
+    isExpanded = false, toggleDisabled = false,
+    hasNextHidden = false, isDoneHidden = false, subPillText = ''
   } = opts;
 
   const n = m._fields ? m._fields.length : fieldsOf(m.body).length;
@@ -490,9 +630,6 @@ function renderItemHtml(m, opts = {}) {
   const badge = n > 0 ? `<span class="badge" title="${n} ${n===1?'campo variável':'campos variáveis'}">${n}</span>` : '';
   const originTag = parentName ? `<span class="sub-origin">↳ ${esc(parentName)}</span>` : '';
   const nextBadge = isNextStep ? `<span class="next-pill">Próximo passo</span>` : '';
-  const resetBtn = showReset
-    ? `<button class="reset-seq-btn" type="button" data-act="reset-seq" data-id="${m.id}" title="Reiniciar progresso da sequência">↺ Reiniciar</button>`
-    : '';
   const stepIndicator = isSub && stepIdx !== null
     ? `<span class="step-num" title="Etapa ${stepIdx + 1} da sequência">${stepIdx + 1}</span>`
     : (isSub ? I.sub : '');
@@ -500,73 +637,114 @@ function renderItemHtml(m, opts = {}) {
   const rowKey = `${keyPrefix}:${m.id}`;
   const isFlash = ui.flashIds.has(m.id);
 
-  const favBtn = `<button class="fav-btn ${m.fav?'on':''}" data-act="fav" data-id="${m.id}" aria-label="${m.fav?'Remover dos favoritos':'Favoritar'} ${esc(m.name)}" title="${m.fav?'Favorito (clique para remover)':'Fixar nos favoritos'}">${I.star}</button>`;
+  const favBtn = `<button class="fav-btn ${m.fav?'on':''}" type="button" data-act="fav" data-id="${m.id}" aria-label="${m.fav?'Remover dos favoritos':'Favoritar'} ${esc(m.name)}" title="${m.fav?'Favorito (clique para remover)':'Fixar nos favoritos'}">${I.star}</button>`;
+
+  const word = childCount === 1 ? 'subprompt' : 'subprompts';
+  const pillLabel = subPillText || String(childCount);
+  const subToggleBtn = (!isSub && childCount > 0)
+    ? `<button class="sub-toggle ${hasNextHidden ? 'has-next' : ''} ${isDoneHidden ? 'is-done' : ''}" type="button" data-act="toggle-sub" data-id="${m.id}" aria-expanded="${isExpanded}" aria-controls="subs-${m.id}" ${toggleDisabled ? 'disabled aria-disabled="true"' : ''} aria-label="${toggleDisabled ? `${childCount} ${word} exibidos na busca` : `${isExpanded ? 'Recolher' : 'Expandir'} ${childCount} ${word} de ${esc(m.name)}`}" title="${toggleDisabled ? 'Subprompts exibidos automaticamente na busca' : (isExpanded ? 'Recolher subprompts' : `Expandir ${childCount} ${word}`)}">${I.chev}<span>${esc(pillLabel)}</span></button>`
+    : '';
 
   const playTitle = n === 0
     ? 'Copiar em 1-Clique (Shift+Clique para abrir painel)'
     : `Preencher ${n} ${n===1?'campo':'campos'} e copiar`;
-  const playBtn = `<button class="play-btn ${n===0?'direct':''}" data-act="play" data-id="${m.id}" ${parentId?`data-parent="${parentId}"`:''} aria-label="Executar ${esc(m.name)}" title="${playTitle}">${I.play}</button>`;
+  const playBtn = `<button class="play-btn ${n===0?'direct':''}" type="button" data-act="play" data-id="${m.id}" ${parentId?`data-parent="${parentId}"`:''} aria-label="Executar ${esc(m.name)}" title="${playTitle}">${I.play}</button>`;
 
   const orderBtns = (isSub && canReorder && stepTotal > 1)
     ? `<span class="ord-grp">
-        <button class="ib ord" data-act="sub-up" data-parent="${parentId}" data-id="${m.id}" ${stepIdx===0?'disabled':''} aria-label="Mover ${esc(m.name)} para cima" title="Mover para cima">↑</button>
-        <button class="ib ord" data-act="sub-down" data-parent="${parentId}" data-id="${m.id}" ${stepIdx===stepTotal-1?'disabled':''} aria-label="Mover ${esc(m.name)} para baixo" title="Mover para baixo">↓</button>
+        <button class="ib ord" type="button" data-act="sub-up" data-parent="${parentId}" data-id="${m.id}" ${stepIdx===0?'disabled':''} aria-label="Mover ${esc(m.name)} para cima" title="Mover para cima">↑</button>
+        <button class="ib ord" type="button" data-act="sub-down" data-parent="${parentId}" data-id="${m.id}" ${stepIdx===stepTotal-1?'disabled':''} aria-label="Mover ${esc(m.name)} para baixo" title="Mover para baixo">↓</button>
       </span>`
     : '';
 
   const branchBtn = !isSub
-    ? `<button class="ib branch" data-act="sub-new" data-id="${m.id}" aria-label="Criar subprompt para ${esc(m.name)}" title="Criar subprompt vinculado">${I.branch}</button>`
+    ? `<button class="ib branch" type="button" data-act="sub-new" data-id="${m.id}" aria-label="Criar subprompt para ${esc(m.name)}" title="Criar subprompt vinculado">${I.branch}</button>`
     : '';
 
   const warnText = childCount > 0 ? `<span class="warn-sub">${childCount} sub${childCount>1?'s':''} virar${childCount>1?'ão':'á'} principal</span>` : '';
   const acts = state.confirmKey === rowKey
-    ? `<div class="confirm">${warnText}<button class="yes" data-act="del-yes" data-id="${m.id}">Excluir</button><button class="no" data-act="del-no">Não</button></div>`
-    : `<div class="acts">${orderBtns}${branchBtn}<button class="ib" data-act="edit" data-id="${m.id}" aria-label="Editar ${esc(m.name)}" title="Editar">${I.edit}</button><button class="ib del" data-act="del" data-id="${m.id}" data-key="${rowKey}" aria-label="Excluir ${esc(m.name)}" title="Excluir">${I.trash}</button></div>`;
+    ? `<div class="confirm">${warnText}<button class="yes" type="button" data-act="del-yes" data-id="${m.id}">Excluir</button><button class="no" type="button" data-act="del-no">Não</button></div>`
+    : `<div class="acts">${orderBtns}${branchBtn}<button class="ib" type="button" data-act="edit" data-id="${m.id}" aria-label="Editar ${esc(m.name)}" title="Editar">${I.edit}</button><button class="ib del" type="button" data-act="del" data-id="${m.id}" data-key="${rowKey}" aria-label="Excluir ${esc(m.name)}" title="Excluir">${I.trash}</button></div>`;
 
-  return `<li class="item ${isSub?'is-sub':''} ${ctxOnly?'ctx-only':''} ${m.id===state.current?'active':''} ${wasCopied?'was-copied':''} ${isFlash?'just-copied-flash':''} ${isNextStep?'is-next-step':''}">
+  return `<${tag} class="item ${isSub?'is-sub':''} ${ctxOnly?'ctx-only':''} ${m.id===state.current?'active':''} ${wasCopied?'was-copied':''} ${isFlash?'just-copied-flash':''} ${isNextStep?'is-next-step':''}">
     ${favBtn}
-    <button class="open" data-act="open" data-id="${m.id}" ${parentId?`data-parent="${parentId}"`:''} title="Abrir ${esc(m.name)}">
+    <button class="open" type="button" data-act="open" data-id="${m.id}" ${parentId?`data-parent="${parentId}"`:''} title="Abrir ${esc(m.name)}">
       ${syncDot}${stepIndicator}<span class="n">${esc(m.name)}</span>${originTag}${nextBadge}${badge}
     </button>
+    ${subToggleBtn}
     ${acts}
-    ${resetBtn}
     ${playBtn}
-  </li>`;
+  </${tag}>`;
 }
 
-function renderList(){
+function renderList() {
   const q = norm(state.query.trim());
+  const isSearch = Boolean(q);
   const { byId, effParentId, mains, childrenMap } = resolveHierarchy(state.models);
   const subCount = state.models.length - mains.length;
   $('#count').textContent = subCount > 0 ? `${mains.length} · ${subCount} sub${subCount>1?'s':''}` : String(state.models.length);
 
+  syncToggleAllBtn(getParentIdsWithSubs(childrenMap));
+
   const ul = $('#list');
-  if(!state.authReady || (state.user && !state.loaded)){ ul.innerHTML='<li class="no-res">Carregando…</li>'; return; }
-  if(!state.user){ ul.innerHTML='<li class="no-res">Entre na sua conta (ícone no canto superior direito) para acessar seus modelos.</li>'; return; }
-  if(!state.models.length){ ul.innerHTML='<li class="no-res">Nenhum modelo salvo ainda. Clique em “+ Novo modelo” abaixo.</li>'; return; }
+  if (!state.authReady || (state.user && !state.loaded)) { ul.innerHTML = '<li class="no-res">Carregando…</li>'; return; }
+  if (!state.user) { ul.innerHTML = '<li class="no-res">Entre na sua conta (ícone no canto superior direito) para acessar seus modelos.</li>'; return; }
+  if (!state.models.length) { ul.innerHTML = '<li class="no-res">Nenhum modelo salvo ainda. Clique em “+ Novo modelo” abaixo.</li>'; return; }
 
   const renderBranch = (main, keyPrefix = 'tree', filterSubs = null, mainCtxOnly = false) => {
     const allSubs = childrenMap.get(main.id) || [];
     const subsToRender = filterSubs || allSubs;
-    const rSet = getRoutineSet(main.id);
-    const nextInfo = getNextSubPrompt(main.id, allSubs);
+    const { rSet, active, doneCount, nextInfo, isDone } = getRoutineStats(main.id, allSubs);
     const rootCopied = Boolean(allSubs.length > 0 && rSet && rSet.has('ROOT'));
-    const showReset = Boolean(allSubs.length > 0 && rSet && rSet.size > 0);
+
+    // Prompts sem filhos continuam como <li> plano (DOM enxuto)
+    if (!subsToRender.length) {
+      return renderItemHtml(main, {
+        tag: 'li',
+        isSub: false,
+        ctxOnly: mainCtxOnly,
+        keyPrefix,
+        childCount: 0,
+        wasCopied: rootCopied
+      });
+    }
+
+    const isExpanded = isSearch || ui.expandedIds.has(main.id);
+    const hasNextHidden = Boolean(!isExpanded && nextInfo);
+    const isDoneHidden = Boolean(!isExpanded && isDone);
+    const subPillText = isSearch && filterSubs
+      ? `${subsToRender.length}/${allSubs.length}`
+      : (active ? `${doneCount}/${allSubs.length}` : String(allSubs.length));
 
     const mainHtml = renderItemHtml(main, {
+      tag: 'div', // Semântica HTML5 correta dentro de <li class="branch-group">
       isSub: false,
       ctxOnly: mainCtxOnly,
       keyPrefix,
       childCount: allSubs.length,
       wasCopied: rootCopied,
-      showReset
+      isExpanded,
+      toggleDisabled: isSearch,
+      hasNextHidden,
+      isDoneHidden,
+      subPillText
     });
+
+    const routineBarHtml = active
+      ? `<li class="routine-bar ${isDone ? 'is-done' : ''}">
+          <span class="routine-meta">${isDone
+            ? `Rotina concluída (${doneCount}/${allSubs.length})`
+            : `Rotina: ${doneCount} de ${allSubs.length} ${allSubs.length === 1 ? 'etapa' : 'etapas'}`}</span>
+          <button class="reset-seq-btn" type="button" data-act="reset-seq" data-id="${main.id}" title="Reiniciar progresso da sequência">↺ Reiniciar</button>
+        </li>`
+      : '';
 
     const subsHtml = subsToRender.map(s => {
       const realIdx = allSubs.findIndex(x => x.id === s.id);
       const stepCopied = Boolean(rSet && rSet.has(s.id));
       const isNext = Boolean(nextInfo && nextInfo.sub.id === s.id);
       return renderItemHtml(s, {
+        tag: 'li',
         isSub: true,
         parentId: main.id,
         stepIdx: realIdx,
@@ -578,7 +756,15 @@ function renderList(){
       });
     }).join('');
 
-    return mainHtml + subsHtml;
+    return `<li class="branch-group ${isExpanded ? 'is-expanded' : ''}" data-parent-id="${main.id}">
+      ${mainHtml}
+      <div class="branch-children" id="subs-${main.id}" ${isExpanded ? '' : 'inert'}>
+        <ul class="branch-children-inner">
+          ${routineBarHtml}
+          ${subsHtml}
+        </ul>
+      </div>
+    </li>`;
   };
 
   let html = '';
@@ -616,6 +802,7 @@ function renderList(){
         const rSet = pid ? getRoutineSet(pid) : null;
         const nextInfo = pid ? getNextSubPrompt(pid, allSubs) : null;
         return renderItemHtml(s, {
+          tag: 'li',
           isSub: true,
           parentId: pid,
           parentName: pName,
@@ -636,27 +823,31 @@ function renderList(){
 }
 
 $('#list').addEventListener('click', async e => {
-  const b = e.target.closest('[data-act]'); if(!b) return;
+  const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
 
-  if(act === 'open'){
+  if (act === 'toggle-sub') {
+    toggleBranch(id);
+    return;
+  }
+  if (act === 'open') {
     openModelPanel(id, b.dataset.parent || null, b);
   }
-  if(act === 'play'){
+  if (act === 'play') {
     handlePlay(id, e, b.dataset.parent || null, b);
   }
-  if(act === 'reset-seq'){
+  if (act === 'reset-seq') {
     resetRoutineProgress(id);
   }
-  if(act === 'sub-up'){
+  if (act === 'sub-up') {
     moveSubOrder(b.dataset.parent, id, -1);
   }
-  if(act === 'sub-down'){
+  if (act === 'sub-down') {
     moveSubOrder(b.dataset.parent, id, 1);
   }
-  if(act === 'fav'){
+  if (act === 'fav') {
     const m = state.models.find(x => x.id === id);
-    if(!m) return;
+    if (!m) return;
     const nextFav = !m.fav;
     m.fav = nextFav;
     renderList();
@@ -667,39 +858,41 @@ $('#list').addEventListener('click', async e => {
     });
     toast(nextFav ? `“${m.name}” fixado nos favoritos` : 'Removido dos favoritos', I.star);
   }
-  if(act === 'sub-new'){
-    if(state.mode==='edit' && !leaveEdit()) return;
+  if (act === 'sub-new') {
+    if (state.mode === 'edit' && !leaveEdit()) return;
     rememberFocus(b);
     state.confirmKey = null;
     openEditor(null, null, id);
     renderList();
   }
-  if(act === 'edit'){
-    if(state.mode==='edit' && !leaveEdit()) return;
+  if (act === 'edit') {
+    if (state.mode === 'edit' && !leaveEdit()) return;
     rememberFocus(b);
     state.current = id; state.confirmKey = null;
     openEditor(id);
     renderList();
   }
-  if(act === 'del'){
+  if (act === 'del') {
     state.confirmKey = b.dataset.key || `tree:${id}`;
     renderList();
     clearTimeout(state._ct);
     state._ct = setTimeout(() => { state.confirmKey = null; renderList(); }, 4500);
   }
-  if(act === 'del-no'){
+  if (act === 'del-no') {
     state.confirmKey = null; renderList();
   }
-  if(act === 'del-yes'){
+  if (act === 'del-yes') {
     state.confirmKey = null;
     const target = state.models.find(m => m.id === id);
     const name = target?.name || 'Modelo';
     const childIds = state.models.filter(m => m.parentId === id).map(m => m.id);
-    if(state.current === id){ state.current = null; state.mode = 'list'; }
+    if (state.current === id) { state.current = null; state.mode = 'list'; }
     delete state.values[id];
     delete ui.peekOpenById[id];
     ui.routineProgress.delete(id);
+    ui.expandedIds.delete(id);
     saveRoutineSession();
+    saveExpandedSession();
     deletePromptWithChildren(state.user.uid, id, childIds).catch(err => {
       console.error(err); toast(saveMessage(err));
     });
@@ -1443,6 +1636,10 @@ async function saveDraft() {
   state.mode = 'list';
   state.confirmKey = null;
   draft = null;
+  if (newParentId) {
+    ui.expandedIds.add(newParentId);
+    saveExpandedSession();
+  }
   renderList();
   renderMain();
   restoreFocus();
@@ -1493,6 +1690,7 @@ async function copyCurrent() {
   state.mode = 'list';
   state.current = null;
   markStepExecuted(copiedId, parentId);
+  haptic(12);
   renderMain();
   restoreFocus();
   toast('Prompt copiado!', I.check);

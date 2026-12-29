@@ -41,11 +41,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"></noscript>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <!-- Download paralelo dos módulos ES.
      ATENÇÃO NO DEPLOY: as versões abaixo devem ser idênticas às do <script type="module"> e dos imports em app.js.
      Ao mudar firebase.js ou markdown.js, suba também a versão de app.js (o import muda) e a daqui. -->
-<link rel="modulepreload" href="app.js?v=6">
+<link rel="modulepreload" href="app.js?v=7">
 <link rel="modulepreload" href="firebase.js?v=3">
 <link rel="modulepreload" href="markdown.js?v=4">
 <script defer src="pwa.js?v=3"></script>
@@ -110,10 +110,13 @@
           </div>
         </div>
       </div>
-      <label class="search">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" placeholder="Buscar modelo ou subprompt por nome ou conteúdo…" autocomplete="off">
-      </label>
+      <div class="search-row">
+        <label class="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="q" type="search" placeholder="Buscar modelo ou subprompt por nome ou conteúdo…" autocomplete="off">
+        </label>
+        <button class="toggle-all-btn" id="toggleAllSubsBtn" type="button" aria-pressed="false" aria-label="Expandir todos os subprompts" title="Expandir todos os subprompts" hidden></button>
+      </div>
       <div class="install-bar install-only" id="installBar" role="region" aria-label="Instalação do aplicativo" hidden>
         <span class="install-bar-txt">Salvar Prompteca na tela inicial como app</span>
         <button class="install-bar-go" id="installBarBtn" type="button">Instalar</button>
@@ -142,6 +145,6 @@
 </div>
 <div class="scrim" id="scrim"></div>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>
