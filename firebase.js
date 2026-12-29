@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot,
+  collection, doc, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot,
   serverTimestamp, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -68,45 +68,54 @@ export function savePrompt(uid, m) {
   return setDoc(promptRef(uid, m.id), data, { merge: true });
 }
 
+const MAX_BATCH_OPS = 450;
+async function commitBatchedOps(ops) {
+  for (let i = 0; i < ops.length; i += MAX_BATCH_OPS) {
+    const batch = writeBatch(db);
+    const chunk = ops.slice(i, i + MAX_BATCH_OPS);
+    chunk.forEach(fn => fn(batch));
+    await batch.commit();
+  }
+}
+
 /**
- * Atualiza filhos transferidos de pai e/ou reordenados de forma isolada via updateDoc,
- * impedindo a criação de documentos-fantasma e evitando que 1 filho ausente derrube os demais.
+ * Atualiza filhos transferidos de pai e/ou reordenados de forma atômica via writeBatch,
+ * evitando estados parcialmente aplicados ou ordens corrompidas.
  */
 export async function updateChildrenAfterSave(uid, { reparentEntries = [], orderIds = [] } = {}) {
   const ops = [];
   reparentEntries.forEach(({ id, parentId, order }) => {
-    ops.push(
-      updateDoc(promptRef(uid, id), {
+    ops.push(batch =>
+      batch.update(promptRef(uid, id), {
         parentId: parentId ?? null,
         order: parentId && typeof order === "number" ? order : deleteField()
       })
     );
   });
   orderIds.forEach((sid, idx) => {
-    ops.push(updateDoc(promptRef(uid, sid), { order: idx }));
+    ops.push(batch => batch.update(promptRef(uid, sid), { order: idx }));
   });
-  if (ops.length) await Promise.allSettled(ops);
+  if (ops.length) await commitBatchedOps(ops);
 }
 
 export async function reorderSubPrompts(uid, orderedSubIds = []) {
-  const ops = orderedSubIds.map((sid, idx) => updateDoc(promptRef(uid, sid), { order: idx }));
-  const results = await Promise.allSettled(ops);
-  const rejected = results.find(r => r.status === "rejected" && r.reason?.code !== "not-found");
-  if (rejected) throw rejected.reason;
+  const ops = orderedSubIds.map((sid, idx) =>
+    batch => batch.update(promptRef(uid, sid), { order: idx })
+  );
+  if (ops.length) await commitBatchedOps(ops);
 }
 
 export const toggleFavPrompt = (uid, id, fav) =>
   updateDoc(promptRef(uid, id), { fav: !!fav });
 
 export async function deletePromptWithChildren(uid, id, childIds = []) {
-  await deleteDoc(promptRef(uid, id));
-  if (childIds.length) {
-    await Promise.allSettled(
-      childIds.map(cid =>
-        updateDoc(promptRef(uid, cid), { parentId: null, order: deleteField() })
-      )
+  const ops = [batch => batch.delete(promptRef(uid, id))];
+  childIds.forEach(cid => {
+    ops.push(batch =>
+      batch.update(promptRef(uid, cid), { parentId: null, order: deleteField() })
     );
-  }
+  });
+  await commitBatchedOps(ops);
 }
 
 export const deletePrompt = (uid, id) => deleteDoc(promptRef(uid, id));
@@ -125,16 +134,38 @@ export function authMessage(err) {
 export function saveMessage(err) {
   const c = err?.code || "";
   if (c === "permission-denied")
-    return "Permissão negada pelo Firestore. Confira se as Regras de Segurança permitem fav, parentId e order.";
+    return "Sem permissão para salvar este modelo. Tente entrar novamente na sua conta.";
   if (c === "not-found")
-    return "Registro ou banco Firestore não encontrado (verifique se o modelo ainda existe ou se o banco Nativo foi criado).";
+    return "Não foi possível localizar este modelo para salvar.";
   if (c === "unauthenticated")
-    return "Sessão expirada. Entre novamente para salvar.";
+    return "Sua sessão expirou. Entre novamente para salvar.";
   if (c === "invalid-argument")
     return "Dados inválidos ou texto acima do limite permitido (250 mil caracteres).";
   if (c === "resource-exhausted")
-    return "Limite de uso do Firebase atingido. Tente novamente mais tarde.";
+    return "Limite temporário de uso atingido. Tente novamente em alguns instantes.";
   if (c === "unavailable")
-    return "Servidor indisponível no momento. Verifique sua conexão.";
-  return "Erro ao salvar no Firebase (" + (c || "desconhecido") + ").";
+    return "Sem conexão com o servidor no momento. Verifique sua internet.";
+  return "Não foi possível salvar agora. Tente novamente.";
+}
+
+export function loadMessage(err) {
+  const c = err?.code || "";
+  if (c === "permission-denied")
+    return "Sem permissão para carregar seus modelos. Tente entrar novamente.";
+  if (c === "unauthenticated")
+    return "Sua sessão expirou. Entre novamente para ver seus modelos.";
+  if (c === "unavailable")
+    return "Sem conexão com o servidor no momento. Verifique sua internet.";
+  return "Não foi possível carregar seus modelos agora. Tente novamente.";
+}
+
+export function deleteMessage(err) {
+  const c = err?.code || "";
+  if (c === "permission-denied")
+    return "Sem permissão para excluir este modelo. Tente entrar novamente.";
+  if (c === "unauthenticated")
+    return "Sua sessão expirou. Entre novamente para excluir.";
+  if (c === "unavailable")
+    return "Sem conexão com o servidor no momento. Verifique sua internet.";
+  return "Não foi possível excluir o modelo agora. Tente novamente.";
 }

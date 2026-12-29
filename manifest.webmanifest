@@ -8,8 +8,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f4f2ed",
-  "theme_color": "#f4f2ed",
+  "background_color": "#f1efea",
+  "theme_color": "#f1efea",
   "icons": [
     {
       "src": "image/android-chrome-192x192.png?v=2",

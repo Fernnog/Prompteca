@@ -2,8 +2,8 @@ import {
   watchAuth, login, logout, watchPrompts, newPromptId,
   savePrompt, updateChildrenAfterSave, reorderSubPrompts,
   toggleFavPrompt, deletePromptWithChildren,
-  authMessage, saveMessage
-} from "./firebase.js?v=3";
+  authMessage, saveMessage, loadMessage, deleteMessage
+} from "./firebase.js?v=4";
 import {
   detectMarkdown, classifyHtmlPaste, htmlToMarkdown,
   renderMarkdown, highlightMarkdownBackdrop
@@ -141,7 +141,8 @@ const ui = {
   expandedIds: new Set(),     // Set<parentId> persistido na sessão
   organizeMode: false,
   filter: 'all',
-  returnFocusEl: null
+  returnFocusEl: null,
+  returnFocusMeta: null
 };
 
 const reducedMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
@@ -233,28 +234,41 @@ function renderEmptyState({ icon, title, desc, ctaAct = '', ctaLabel = '' }) {
   </li>`;
 }
 
-// 1-Clique Morph: troca ícone do .play-btn para I.check + pulso na linha e restaura em 1100ms sem destruir o DOM
+// 1-Clique Morph: troca ícone do .play-btn para I.check + pulso na linha (sem forced reflow em loop)
 const flashTimers = new Map();
 function triggerOneClickFlash(id) {
   ui.flashIds.add(id);
   const ul = $('#list');
   const escId = CSS.escape(id);
+  const reduce = reducedMotionMQ.matches;
   const applyDom = (on) => {
-    ul?.querySelectorAll(`.play-btn[data-id="${escId}"]`).forEach(btn => {
-      const row = btn.closest('.item');
-      if (on) {
-        row?.classList.remove('just-copied-flash');
+    const btns = ul ? Array.from(ul.querySelectorAll(`.play-btn[data-id="${escId}"]`)) : [];
+    if (!btns.length) return;
+    if (on) {
+      if (reduce) {
+        btns.forEach(btn => {
+          btn.classList.add('is-copied');
+          btn.innerHTML = I.check;
+        });
+        return;
+      }
+      btns.forEach(btn => {
+        btn.closest('.item')?.classList.remove('just-copied-flash');
         btn.classList.remove('is-copied');
-        void btn.offsetWidth;
-        row?.classList.add('just-copied-flash');
+      });
+      void ul.offsetWidth;
+      btns.forEach(btn => {
+        btn.closest('.item')?.classList.add('just-copied-flash');
         btn.classList.add('is-copied');
         btn.innerHTML = I.check;
-      } else {
-        row?.classList.remove('just-copied-flash');
+      });
+    } else {
+      btns.forEach(btn => {
+        btn.closest('.item')?.classList.remove('just-copied-flash');
         btn.classList.remove('is-copied');
         btn.innerHTML = btn.dataset.direct === '1' ? I.bolt : I.play;
-      }
-    });
+      });
+    }
   };
   applyDom(true);
   clearTimeout(flashTimers.get(id));
@@ -427,9 +441,17 @@ $('#filterBar')?.addEventListener('click', e => {
 });
 
 let unsubPrompts = null;
+let loadWarnTimer = null;
 let draft = null;
 let savedRange = { s: 0, e: 0 };
 let searchTimer = null;
+
+function clearLoadWarnTimer() {
+  if (loadWarnTimer) {
+    clearTimeout(loadWarnTimer);
+    loadWarnTimer = null;
+  }
+}
 
 const EDITOR_VIEW_KEY = 'prompteca_editor_view';
 const splitMQ = matchMedia('(min-width: 860px)');
@@ -468,6 +490,9 @@ function syncOrganizeMode() {
   if (orgBtn) {
     orgBtn.setAttribute('aria-pressed', String(ui.organizeMode));
     orgBtn.textContent = ui.organizeMode ? 'Concluir' : 'Organizar';
+    orgBtn.title = ui.organizeMode
+      ? 'Concluir organização'
+      : 'Editar modelos, criar e reordenar subprompts e excluir';
   }
 }
 orgBtn?.addEventListener('click', () => {
@@ -584,26 +609,55 @@ function syncPanelVisibility() {
 }
 
 function rememberFocus(el) {
-  if (el && el instanceof HTMLElement) ui.returnFocusEl = el;
-  else if (document.activeElement instanceof HTMLElement) ui.returnFocusEl = document.activeElement;
-}
-
-function restoreFocus() {
-  const target = ui.returnFocusEl;
-  ui.returnFocusEl = null;
-  if (target && document.body.contains(target)) {
-    setTimeout(() => target.focus({ preventScroll: true }), 0);
+  const src = (el && el instanceof HTMLElement)
+    ? el
+    : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  ui.returnFocusEl = src;
+  if (!src) { ui.returnFocusMeta = null; return; }
+  if (src.id) ui.returnFocusMeta = { id: src.id };
+  else if (src.dataset?.dk) ui.returnFocusMeta = { dk: src.dataset.dk };
+  else if (src.dataset?.act && src.dataset?.id) {
+    ui.returnFocusMeta = { act: src.dataset.act, itemId: src.dataset.id, parentId: src.dataset.parent || '' };
+  } else {
+    ui.returnFocusMeta = null;
   }
 }
 
-function closePanel() {
-  if (state.mode === 'edit' && !leaveEdit()) return;
+function restoreFocus() {
+  const direct = ui.returnFocusEl;
+  const meta = ui.returnFocusMeta;
+  ui.returnFocusEl = null;
+  ui.returnFocusMeta = null;
+  setTimeout(() => {
+    let target = (direct && document.body.contains(direct)) ? direct : null;
+    if (!target && meta) {
+      if (meta.id) target = document.getElementById(meta.id);
+      else if (meta.dk) target = document.querySelector(`#dock [data-dk="${CSS.escape(meta.dk)}"]`);
+      else if (meta.itemId) {
+        const escId = CSS.escape(meta.itemId);
+        const escAct = CSS.escape(meta.act);
+        target = document.querySelector(`#list [data-act="${escAct}"][data-id="${escId}"]`)
+          || document.querySelector(`#list .open[data-id="${escId}"]`);
+      }
+    }
+    if (target && !target.hidden && !target.closest('[inert]')) {
+      target.focus({ preventScroll: true });
+    }
+  }, 0);
+}
+
+function finishClosePanel() {
   draft = null;
   state.mode = 'list';
   state.current = null;
   renderList();
   renderMain();
   restoreFocus();
+}
+
+function closePanel() {
+  if (state.mode === 'edit' && !leaveEdit(finishClosePanel)) return;
+  finishClosePanel();
 }
 
 $('#closePanelBtn')?.addEventListener('click', closePanel);
@@ -720,6 +774,11 @@ function closePop() {
 userBtn.addEventListener('click', () => (pop.hidden || pop.dataset.closing === '1') ? openPop() : closePop());
 document.addEventListener('mousedown', e => {
   if (!pop.hidden && !e.target.closest('.auth')) closePop();
+  if (state.confirmKey && !e.target.closest('.confirm') && !e.target.closest('[data-act="del"]')) {
+    clearTimeout(state._ct);
+    state.confirmKey = null;
+    renderList();
+  }
 });
 
 window.addEventListener('popstate', () => {
@@ -770,27 +829,44 @@ $('#loginForm').addEventListener('submit', async e => {
 $('#sair').addEventListener('click', async () => {
   const outBtn = $('#sair');
   if (draft?.saving) { toast('Aguarde o salvamento terminar.'); return; }
+  const performLogout = async () => {
+    clearTimeout(state._lt);
+    state._leaveOk = false;
+    draft = null;
+    if (outBtn) outBtn.disabled = true;
+    try {
+      await logout();
+      closePop();
+      toast('Você saiu');
+    } catch (e) {
+      toast('Não foi possível sair. Tente de novo.', '', { tone: 'error' });
+    } finally {
+      if (outBtn) outBtn.disabled = false;
+    }
+  };
   if (state.mode === 'edit' && dirty() && !state._leaveOk) {
     state._leaveOk = true;
-    toast('Há alterações não salvas. Clique em Sair de novo para descartar.');
-    setTimeout(() => state._leaveOk = false, 3000);
+    toast('Há alterações não salvas.', '', {
+      duration: 5000,
+      action: { label: 'Descartar e sair', onClick: performLogout }
+    });
+    clearTimeout(state._lt);
+    state._lt = setTimeout(() => { state._leaveOk = false; }, 5000);
     return;
   }
-  state._leaveOk = false;
-  draft = null;
-  if (outBtn) outBtn.disabled = true;
-  try {
-    await logout();
-    closePop();
-    toast('Você saiu');
-  } catch (e) {
-    toast('Não foi possível sair. Tente de novo.', '', { tone: 'error' });
-  } finally {
-    if (outBtn) outBtn.disabled = false;
-  }
+  await performLogout();
+});
+
+window.addEventListener('online', () => {
+  if (state.user) showStatus('');
+});
+window.addEventListener('offline', () => {
+  if (state.user) showStatus('Modo offline — alterações serão sincronizadas ao reconectar.', 'info');
 });
 
 watchAuth(user=>{
+  clearLoadWarnTimer();
+  clearTimeout(state._ct);
   if(unsubPrompts){ unsubPrompts(); unsubPrompts=null; }
   state.user=user; state.authReady=true;
   state.models=[]; state.values={}; state.current=null; state.mode='list'; state.confirmKey=null; draft=null;
@@ -804,14 +880,28 @@ watchAuth(user=>{
     $('#whoEmail').textContent=user.email||'';
     $('#av').textContent=(user.email||'?')[0];
     state.loaded=false;
-    const timer=setTimeout(()=>showStatus('Não foi possível alcançar seus modelos ainda. Verifique a conexão.'),10000);
+    loadWarnTimer = setTimeout(() => {
+      if (state.loaded || !state.user) return;
+      if (navigator.onLine) {
+        showStatus('A conexão está demorando mais que o normal. Tentando sincronizar…', 'error');
+      } else {
+        showStatus('Modo offline — nenhum dado salvo em cache neste dispositivo.', 'info');
+      }
+    }, 10000);
     unsubPrompts=watchPrompts(user.uid,(arr,meta)=>{
-      if(!meta.fromCache){ clearTimeout(timer); showStatus(''); }
+      clearLoadWarnTimer();
+      if (!meta.fromCache) {
+        showStatus('');
+      } else if (!navigator.onLine) {
+        showStatus('Modo offline — alterações serão sincronizadas ao reconectar.', 'info');
+      } else {
+        showStatus('');
+      }
       setModels(arr);
     },err=>{
-      clearTimeout(timer);
-      const msg = saveMessage(err);
-      showStatus(msg); toast(msg);
+      clearLoadWarnTimer();
+      const msg = loadMessage(err);
+      showStatus(msg, 'error'); toast(msg, '', { tone: 'error' });
       state.loaded=true; renderList(); renderMain();
       window.PromptecaSplash?.dismiss();
     });
@@ -822,7 +912,15 @@ watchAuth(user=>{
   renderList(); renderMain();
 });
 
-function showStatus(t){ const el=$('#status'); el.textContent=t; el.hidden=!t; }
+function showStatus(t, tone = 'error') {
+  const el = $('#status');
+  if (!el) return;
+  el.textContent = t;
+  el.hidden = !t;
+  el.classList.toggle('is-info', tone === 'info');
+  el.setAttribute('role', tone === 'info' ? 'status' : 'alert');
+  el.setAttribute('aria-live', tone === 'info' ? 'polite' : 'assertive');
+}
 
 /* ---------- Modelos, Assinatura de Painel (panelSig) e Hierarquia ---------- */
 const panelSig = m => m ? `${m.name}\u0000${m.body}\u0000${m.parentId || ''}` : '';
@@ -1134,7 +1232,7 @@ function applyBranchDomState(parentId, expanded) {
       btn.classList.toggle('has-next', !expanded && Boolean(nextInfo));
       btn.classList.toggle('is-done', !expanded && isDone);
       const actionLabel = expanded ? 'Recolher' : 'Expandir';
-      const statusSuffix = active ? ` (${doneCount} de ${count} concluídas)` : '';
+      const statusSuffix = active ? ` (${doneCount} de ${count} concluídos)` : '';
       btn.setAttribute('aria-label', `${actionLabel} ${count} ${word} de ${name}${statusSuffix}`);
       btn.title = expanded ? 'Recolher subprompts' : `Expandir ${count} ${word}${statusSuffix}`;
     }
@@ -1541,7 +1639,7 @@ $('#list').addEventListener('click', async e => {
     const nextFav = !m.fav;
     m.fav = nextFav;
     animateListFlip(() => { renderList(); });
-    if (nextFav) {
+    if (nextFav && !reducedMotionMQ.matches) {
       const starBtn = $('#list')?.querySelector(`.fav-btn[data-id="${CSS.escape(id)}"]`);
       if (starBtn) {
         starBtn.classList.add('is-popping');
@@ -1559,27 +1657,37 @@ $('#list').addEventListener('click', async e => {
     toast(nextFav ? `“${m.name}” fixado nos favoritos` : 'Removido dos favoritos', I.star);
   }
   if (act === 'sub-new') {
-    if (state.mode === 'edit' && !leaveEdit()) return;
-    rememberFocus(b);
-    state.confirmKey = null;
-    openEditor(null, null, id);
-    renderList();
+    const goSubNew = () => {
+      rememberFocus(b);
+      state.confirmKey = null;
+      openEditor(null, null, id);
+      renderList();
+    };
+    if (state.mode === 'edit' && !leaveEdit(goSubNew)) return;
+    goSubNew();
   }
   if (act === 'edit') {
-    if (state.mode === 'edit' && !leaveEdit()) return;
-    rememberFocus(b);
-    state.current = id; state.confirmKey = null;
-    openEditor(id);
-    renderList();
+    const goEdit = () => {
+      rememberFocus(b);
+      state.current = id; state.confirmKey = null;
+      openEditor(id);
+      renderList();
+    };
+    if (state.mode === 'edit' && !leaveEdit(goEdit)) return;
+    goEdit();
   }
   if (act === 'del') {
+    clearTimeout(state._ct);
     state.confirmKey = b.dataset.key || `tree:${id}`;
     renderList();
-    clearTimeout(state._ct);
-    state._ct = setTimeout(() => { state.confirmKey = null; renderList(); }, 4500);
   }
-  if (act === 'del-no') { state.confirmKey = null; renderList(); }
+  if (act === 'del-no') {
+    clearTimeout(state._ct);
+    state.confirmKey = null;
+    renderList();
+  }
   if (act === 'del-yes') {
+    clearTimeout(state._ct);
     state.confirmKey = null;
     const target = state.models.find(m => m.id === id);
     const name = target?.name || 'Modelo';
@@ -1592,9 +1700,12 @@ $('#list').addEventListener('click', async e => {
     saveRoutineSession();
     saveExpandedSession();
     deletePromptWithChildren(state.user.uid, id, childIds).catch(err => {
-      console.error(err); toast(saveMessage(err), '', { tone: 'error' });
+      console.error(err); toast(deleteMessage(err), '', { tone: 'error' });
     });
-    toast(childIds.length ? `“${name}” excluído · ${childIds.length} sub(s) promovido(s)` : `“${name}” excluído`, I.trash);
+    const promotedTxt = childIds.length === 1
+      ? '1 subprompt promovido'
+      : `${childIds.length} subprompts promovidos`;
+    toast(childIds.length ? `“${name}” excluído · ${promotedTxt}` : `“${name}” excluído`, I.trash);
     renderList(); renderMain();
   }
 });
@@ -2242,16 +2353,28 @@ function dirty() {
   return !!draft && JSON.stringify([draft.name, draft.body, draft.parentId || null, draft.subOrderIds]) !== draft.orig;
 }
 
-function leaveEdit() {
+function leaveEdit(onDiscard = null) {
   if (!draft) return true;
   if (draft.saving) { toast('Aguarde o salvamento terminar.'); return false; }
   if (dirty() && !state._leaveOk) {
     state._leaveOk = true;
-    toast('Há alterações não salvas. Repita a ação para descartar.');
+    toast('Há alterações não salvas.', '', {
+      duration: 5000,
+      action: {
+        label: 'Descartar',
+        onClick: () => {
+          clearTimeout(state._lt);
+          state._leaveOk = false;
+          draft = null;
+          if (typeof onDiscard === 'function') onDiscard();
+        }
+      }
+    });
     clearTimeout(state._lt);
-    state._lt = setTimeout(() => { state._leaveOk = false; }, 3000);
+    state._lt = setTimeout(() => { state._leaveOk = false; }, 5000);
     return false;
   }
+  clearTimeout(state._lt);
   state._leaveOk = false;
   draft = null;
   return true;
@@ -2282,14 +2405,18 @@ async function saveDraft() {
   const { childrenMap } = resolveHierarchy(state.models);
   const newParentId = d.parentId || null;
   let orderVal = null;
-  let targetSiblingsCount = 0;
+  let nextOrderBase = 0;
 
   if (newParentId) {
     const targetSiblings = (childrenMap.get(newParentId) || []).filter(s => s.id !== d.id);
-    targetSiblingsCount = targetSiblings.length;
+    const maxSiblingOrder = targetSiblings.reduce(
+      (mx, s) => (typeof s.order === 'number' ? Math.max(mx, s.order) : mx),
+      -1
+    );
+    nextOrderBase = Math.max(targetSiblings.length, maxSiblingOrder + 1);
     const parentChanged = newParentId !== d._origParentId;
     if (d.isNew || parentChanged || typeof d.order !== 'number') {
-      orderVal = targetSiblingsCount;
+      orderVal = nextOrderBase;
     } else {
       orderVal = d.order;
     }
@@ -2299,11 +2426,12 @@ async function saveDraft() {
 
   // Filhos transferidos caso um principal tenha sido convertido em subprompt de outro principal
   const canReparentChildren = newParentId && d._parentNames.has(newParentId) && d._childIds.length > 0;
+  const reparentStart = typeof orderVal === 'number' ? Math.max(nextOrderBase, orderVal + 1) : nextOrderBase;
   const reparentEntries = canReparentChildren
     ? d._childIds.map((cid, idx) => ({
         id: cid,
         parentId: newParentId,
-        order: targetSiblingsCount + 1 + idx
+        order: reparentStart + idx
       }))
     : [];
 
@@ -2317,23 +2445,27 @@ async function saveDraft() {
   d.saving = true;
   renderDock();
 
-  // Fase 1: Grava o documento principal isoladamente
+  // Fase 1: Grava o documento principal (sem travar 6s quando já está offline)
+  const isOffline = !navigator.onLine;
   const mainWrite = savePrompt(uid, payload);
-  let timedOut = false;
-  try {
-    await Promise.race([mainWrite, new Promise(res => setTimeout(() => { timedOut = true; res(); }, 6000))]);
-  } catch (err) {
-    console.error(err);
-    d.saving = false;
-    toast(saveMessage(err));
-    if (draft === d) renderDock();
-    return;
+  let timedOut = isOffline;
+
+  if (!isOffline) {
+    try {
+      await Promise.race([mainWrite, new Promise(res => setTimeout(() => { timedOut = true; res(); }, 6000))]);
+    } catch (err) {
+      console.error(err);
+      d.saving = false;
+      toast(saveMessage(err), '', { tone: 'error' });
+      if (draft === d) renderDock();
+      return;
+    }
   }
 
   if (timedOut) {
     mainWrite.catch(err => {
       console.error(err);
-      toast(saveMessage(err));
+      toast(saveMessage(err), '', { tone: 'error' });
       // Recuperação integral do rascunho se a escrita offline falhar tardiamente
       if (state.user?.uid === uid && state.mode !== 'edit') {
         openEditor(d.isNew ? null : d.id, {
@@ -2350,7 +2482,7 @@ async function saveDraft() {
     });
   }
 
-  // Fase 2: Atualiza filhos em operação independente (nunca aborta o salvamento do principal)
+  // Fase 2: Atualiza filhos em operação independente e atômica (writeBatch)
   if (reparentEntries.length || orderIds.length) {
     updateChildrenAfterSave(uid, { reparentEntries, orderIds }).catch(err => console.warn(err));
   }
@@ -2381,7 +2513,13 @@ async function saveDraft() {
   renderList();
   renderMain();
   restoreFocus();
-  toast(d.isNew ? 'Modelo criado' : 'Modelo salvo', I.check, { tone: 'ok' });
+  if (isOffline) {
+    toast('Salvo localmente — será sincronizado ao reconectar', I.check, { tone: 'ok', duration: 3600 });
+  } else if (timedOut) {
+    toast('Salvo localmente — sincronizando em segundo plano', I.check, { tone: 'ok', duration: 3400 });
+  } else {
+    toast(d.isNew ? 'Modelo criado' : 'Modelo salvo', I.check, { tone: 'ok' });
+  }
 }
 
 /* ---------- Área de Transferência, Cópia e Avanço de Sequência ---------- */
@@ -2462,9 +2600,10 @@ function renderDock() {
     if (foot) {
       foot.hidden = false;
       foot.innerHTML = html;
-      if (dock) dock.hidden = true;
+      if (dock) dock.toggleAttribute('inert', true);
     } else if (dock) {
       dock.hidden = false;
+      dock.toggleAttribute('inert', false);
       dock.innerHTML = html;
     }
   } else if (state.mode === 'use' && cur) {
@@ -2473,22 +2612,25 @@ function renderDock() {
     if (foot) {
       foot.hidden = false;
       foot.innerHTML = html;
-      if (dock) dock.hidden = true;
+      if (dock) dock.toggleAttribute('inert', true);
     } else if (dock) {
       dock.hidden = false;
+      dock.toggleAttribute('inert', false);
       dock.innerHTML = html;
     }
   } else {
     if (foot) { foot.hidden = true; foot.innerHTML = ''; }
     if (dock) {
       dock.hidden = false;
+      dock.toggleAttribute('inert', false);
       const nextStep = getActiveRoutineNextStep();
+      const dismissBtn = `<button class="dk dock-dismiss" type="button" data-dk="reset-routine" aria-label="Encerrar rotina atual" title="Encerrar rotina atual">${I.x}</button>`;
       const nextBtn = nextStep
         ? b('next-step', (nextStep.sub._fields?.length === 0) ? I.bolt : I.play, `Próximo: ${nextStep.sub.name}`, {
             cls: 'next-step-dk',
             kbd: 'Alt ↵',
             title: `Executar etapa ${nextStep.idx + 1}: ${nextStep.sub.name}`
-          }) + sep
+          }) + dismissBtn + sep
         : '';
       dock.innerHTML = nextBtn + b('new', I.plus, 'Novo modelo', { primary: !nextStep });
     }
@@ -2503,15 +2645,21 @@ function handleDockAction(e) {
   else if (act === 'save') saveDraft();
   else if (act === 'cancel') closePanel();
   else if (act === 'new') {
-    if (state.mode === 'edit' && !leaveEdit()) return;
-    rememberFocus(btn);
-    openEditor(null);
-    renderList();
+    const goNew = () => {
+      rememberFocus(btn);
+      openEditor(null);
+      renderList();
+    };
+    if (state.mode === 'edit' && !leaveEdit(goNew)) return;
+    goNew();
   } else if (act === 'edit') {
     if (state.current) { openEditor(state.current); renderList(); }
   } else if (act === 'next-step') {
     const nextStep = getActiveRoutineNextStep();
     if (nextStep) handlePlay(nextStep.sub.id, e, nextStep.parentId, btn);
+  } else if (act === 'reset-routine') {
+    const nextStep = getActiveRoutineNextStep();
+    if (nextStep) resetRoutineProgress(nextStep.parentId);
   }
 }
 
@@ -2573,6 +2721,7 @@ document.addEventListener('keydown', e => {
     saveDraft();
   } else if (k === 'escape') {
     if (!pop.hidden) { closePop(); return; }
+    if (state.confirmKey) { clearTimeout(state._ct); state.confirmKey = null; renderList(); return; }
     if (state.mode === 'edit' || state.mode === 'use') { closePanel(); }
   }
 });

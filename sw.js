@@ -4,7 +4,7 @@
 // Invariante: o index.html gravado no cache NUNCA referencia um asset (?v=N local ou SDK do Firebase)
 // que não esteja também no cache. Assim, abrir o app offline após um deploy jamais quebra.
 const CACHE_PREFIX = 'prompteca-';
-const CACHE_NAME = CACHE_PREFIX + 'shell-v3';
+const CACHE_NAME = CACHE_PREFIX + 'shell-v4';
 const MANIFEST_TIMEOUT_MS = 3000;
 
 // Host do SDK do Firebase (versão no caminho: /firebasejs/10.12.2/...)
@@ -84,11 +84,15 @@ async function putInCache(reqOrUrl, response, pruneVersioned) {
 
 /* ---------- Gerenciador transacional do App Shell ---------- */
 
-// Assets que o shell precisa ter offline: arquivos locais versionados (?v=N) e módulos do SDK do Firebase
+// Assets que o shell precisa ter offline: apenas arquivos críticos (.html, .css, .js, .mjs, .webmanifest)
+// e módulos do SDK do Firebase. Ícones/imagens ficam fora da transação para não abortar o install em 404.
+const SHELL_ASSET_EXT_RE = /\.(?:html|css|js|mjs|webmanifest)$/i;
 function isTrackedShellAsset(u) {
   if (u.searchParams.has('_diag')) return false;
   if (u.origin === self.location.origin) {
-    return u.href.startsWith(self.registration.scope) && u.searchParams.has('v');
+    return u.href.startsWith(self.registration.scope) &&
+      u.searchParams.has('v') &&
+      SHELL_ASSET_EXT_RE.test(u.pathname);
   }
   return u.protocol === 'https:' &&
     u.hostname === FIREBASE_CDN_HOST &&

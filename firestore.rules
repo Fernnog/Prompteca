@@ -1,9 +1,28 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Cada usuário lê e grava apenas os próprios modelos.
+    // Cada usuário lê e grava apenas os próprios modelos, com validação estrita de schema.
     match /users/{uid}/prompts/{promptId} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function isValidPrompt(data) {
+        return data.keys().hasOnly(['name', 'body', 'fav', 'parentId', 'order', 'updatedAt'])
+          && data.keys().hasAll(['name', 'body'])
+          && data.name is string
+          && data.name.size() > 0
+          && data.name.size() <= 300
+          && data.body is string
+          && data.body.size() <= 250000
+          && (!('fav' in data) || data.fav is bool)
+          && (!('parentId' in data) || data.parentId == null || (data.parentId is string && data.parentId.size() <= 128))
+          && (!('order' in data) || (data.order is number && data.order >= 0))
+          && (!('updatedAt' in data) || data.updatedAt is timestamp);
+      }
+
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && isValidPrompt(request.resource.data);
     }
   }
 }
