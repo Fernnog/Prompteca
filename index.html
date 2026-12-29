@@ -67,7 +67,7 @@
     <div class="side-head">
       <div class="brand-row">
         <div class="brand">
-          <img src="image/android-chrome-192x192.png?v=2" alt="" width="30" height="30">
+          <img src="image/android-chrome-192x192.png?v=2" alt="" width="32" height="32">
           <span>Prompteca</span>
         </div>
         <div class="head-right">
@@ -77,26 +77,26 @@
           </button>
           <div class="auth">
             <button class="user-btn" id="userBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="authPop" aria-label="Conta">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
               <span class="dot"></span>
             </button>
             <div class="pop" id="authPop" role="dialog" aria-label="Conta" hidden>
               <form id="loginForm" novalidate>
                 <input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
                 <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
-                <div class="err" id="authErr"></div>
+                <div class="err" id="authErr" role="alert"></div>
                 <button class="go" id="entrar" type="submit">Entrar</button>
               </form>
               <div id="acct" hidden>
                 <div class="who">
                   <span class="av" id="av"></span>
-                  <span style="min-width:0">
+                  <span class="who-info">
                     <span class="em" id="whoEmail"></span>
                     <small>Conectado</small>
                   </span>
                 </div>
                 <button class="out" id="sair" type="button">
-                  <svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>Sair
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>Sair
                 </button>
               </div>
               <div class="pop-pwa install-only" id="installPopWrap" hidden>
@@ -110,11 +110,16 @@
           </div>
         </div>
       </div>
-      <div class="search-row">
-        <label class="search">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="q" type="search" placeholder="Buscar modelo ou subprompt por nome ou conteúdo…" autocomplete="off">
-        </label>
+      <div class="search-row" id="searchRow">
+        <div class="search">
+          <label class="search-ic" for="q" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </label>
+          <input id="q" type="search" placeholder="Buscar modelos ou subprompts…" aria-label="Buscar modelos ou subprompts" autocomplete="off">
+          <button class="search-clear" id="clearQ" type="button" hidden aria-label="Limpar busca" title="Limpar busca">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
         <button class="toggle-all-btn" id="toggleAllSubsBtn" type="button" aria-pressed="false" aria-label="Expandir todos os subprompts" title="Expandir todos os subprompts" hidden></button>
       </div>
       <div class="install-bar install-only" id="installBar" role="region" aria-label="Instalação do aplicativo" hidden>
@@ -125,16 +130,16 @@
         </button>
       </div>
     </div>
+    <div class="status" id="status" role="alert" aria-live="assertive" hidden></div>
     <ul class="list" id="list"></ul>
-    <div class="status" id="status" hidden></div>
   </main>
 
-  <section class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="title" hidden>
+  <section class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="title" tabindex="-1" hidden>
     <div class="panel-head">
       <h1 id="title">Prompteca</h1>
       <span class="meta" id="meta"></span>
       <button class="ib close-panel-btn" id="closePanelBtn" type="button" aria-label="Fechar painel" title="Fechar (Esc)">
-        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
     <div class="panel-body" id="body"></div>
