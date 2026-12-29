@@ -10,22 +10,24 @@ import {
 } from "./markdown.js?v=4";
 
 const I = {
-  plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  play:'<svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
-  bolt:'<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>',
-  edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg>',
-  trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
-  copy:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
-  check:'<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
-  field:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10v4M10 12h7"/></svg>',
-  save:'<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
-  x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  star:'<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
-  branch:'<svg viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
-  sub:'<svg class="sub-ic" viewBox="0 0 24 24"><path d="M6 4v10a4 4 0 0 0 4 4h8"/><path d="m15 15 3 3-3 3"/></svg>',
-  chev:'<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
-  expandAll:'<svg viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>',
-  collapseAll:'<svg viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg>'
+  plus:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  play:'<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>',
+  edit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  copy:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+  check:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>',
+  field:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10v4M10 12h7"/></svg>',
+  save:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
+  x:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  star:'<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  branch:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+  sub:'<svg class="sub-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v10a4 4 0 0 0 4 4h8"/><path d="m15 15 3 3-3 3"/></svg>',
+  doc:'<svg class="ic-doc" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>',
+  layers:'<svg class="sub-layers" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>',
+  chevDown:'<svg class="sub-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  expandAll:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>',
+  collapseAll:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg>'
 };
 
 const FIELD_RE = /\{\{\s*([^{}]+?)\s*\}\}/g;
@@ -34,6 +36,97 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const fieldsOf = body => { const out=[]; for (const m of body.matchAll(FIELD_RE)) if(!out.includes(m[1])) out.push(m[1]); return out; };
 const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 const norm = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/* ---------- Helper Puramente Visual de Iconografia Vetorial (Zero Mutação de Dados) ---------- */
+const MODEL_ICONS = {
+  puzzle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4a2 2 0 0 1 2 2v2h1.5a2 2 0 1 1 0 4H17v4a2 2 0 0 1-2 2h-3.5a2 2 0 1 0-4 0H5a2 2 0 0 1-2-2v-3.5a2 2 0 1 1 0-4V6a2 2 0 0 1 2-2h3.5a2 2 0 1 1 4 0H15Z"/></svg>',
+  graduationCap: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/><path d="M22 10v6"/></svg>',
+  bookOpen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2V4Z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7V4Z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5M8 22h8"/></svg>',
+  code2: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>',
+  scale: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 21h8M4 7h16"/><path d="m5 7-2.5 6a3 3 0 0 0 5 0L5 7Z"/><path d="m19 7-2.5 6a3 3 0 0 0 5 0L19 7Z"/></svg>',
+  penLine: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  searchCheck: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="m8.5 11 1.7 1.7 3.3-3.4"/></svg>',
+  barChart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-3"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg>',
+  listChecks: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 7h8M13 17h8"/></svg>',
+  lightbulb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/></svg>',
+  languages: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>',
+  bot: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/></svg>',
+  sparkles: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/><path d="M5 3v4M3 5h4"/></svg>'
+};
+
+const EMOJI_ICON_MAP = new Map([
+  ['🧩', { icon: 'puzzle', tone: 'indigo' }], ['🎲', { icon: 'puzzle', tone: 'indigo' }], ['🎮', { icon: 'puzzle', tone: 'indigo' }],
+  ['🎓', { icon: 'graduationCap', tone: 'sky' }], ['🏫', { icon: 'graduationCap', tone: 'sky' }],
+  ['👩\u200D🏫', { icon: 'graduationCap', tone: 'sky' }], ['👨\u200D🏫', { icon: 'graduationCap', tone: 'sky' }], ['🧑\u200D🏫', { icon: 'graduationCap', tone: 'sky' }],
+  ['📖', { icon: 'bookOpen', tone: 'teal' }], ['📚', { icon: 'bookOpen', tone: 'teal' }], ['📕', { icon: 'bookOpen', tone: 'teal' }],
+  ['📗', { icon: 'bookOpen', tone: 'teal' }], ['📘', { icon: 'bookOpen', tone: 'teal' }], ['📓', { icon: 'bookOpen', tone: 'teal' }],
+  ['🗣', { icon: 'mic', tone: 'violet' }], ['🎙', { icon: 'mic', tone: 'violet' }], ['🎤', { icon: 'mic', tone: 'violet' }],
+  ['🎧', { icon: 'mic', tone: 'violet' }], ['🔊', { icon: 'mic', tone: 'violet' }],
+  ['💻', { icon: 'code2', tone: 'slate' }], ['🖥', { icon: 'code2', tone: 'slate' }], ['⌨', { icon: 'code2', tone: 'slate' }],
+  ['🛠', { icon: 'code2', tone: 'slate' }], ['⚙', { icon: 'code2', tone: 'slate' }], ['🌐', { icon: 'code2', tone: 'slate' }],
+  ['👨\u200D💻', { icon: 'code2', tone: 'slate' }], ['👩\u200D💻', { icon: 'code2', tone: 'slate' }], ['🧑\u200D💻', { icon: 'code2', tone: 'slate' }],
+  ['⚖', { icon: 'scale', tone: 'indigo' }], ['🏛', { icon: 'scale', tone: 'indigo' }], ['📜', { icon: 'scale', tone: 'indigo' }],
+  ['👩\u200D⚖', { icon: 'scale', tone: 'indigo' }], ['👨\u200D⚖', { icon: 'scale', tone: 'indigo' }],
+  ['✍', { icon: 'penLine', tone: 'sky' }], ['✏', { icon: 'penLine', tone: 'sky' }], ['🖊', { icon: 'penLine', tone: 'sky' }], ['📝', { icon: 'penLine', tone: 'sky' }],
+  ['🔍', { icon: 'searchCheck', tone: 'teal' }], ['🔎', { icon: 'searchCheck', tone: 'teal' }], ['🧪', { icon: 'searchCheck', tone: 'teal' }], ['🩺', { icon: 'searchCheck', tone: 'teal' }],
+  ['📊', { icon: 'barChart', tone: 'mint' }], ['📈', { icon: 'barChart', tone: 'mint' }], ['📉', { icon: 'barChart', tone: 'mint' }], ['💰', { icon: 'barChart', tone: 'mint' }],
+  ['📧', { icon: 'mail', tone: 'sky' }], ['✉', { icon: 'mail', tone: 'sky' }], ['📩', { icon: 'mail', tone: 'sky' }], ['💬', { icon: 'mail', tone: 'sky' }], ['🗨', { icon: 'mail', tone: 'sky' }],
+  ['📋', { icon: 'listChecks', tone: 'mint' }], ['✅', { icon: 'listChecks', tone: 'mint' }], ['☑', { icon: 'listChecks', tone: 'mint' }], ['📅', { icon: 'listChecks', tone: 'mint' }], ['🗓', { icon: 'listChecks', tone: 'mint' }],
+  ['💡', { icon: 'lightbulb', tone: 'violet' }], ['🧠', { icon: 'lightbulb', tone: 'violet' }], ['🎯', { icon: 'lightbulb', tone: 'violet' }], ['🚀', { icon: 'lightbulb', tone: 'violet' }], ['🔥', { icon: 'lightbulb', tone: 'violet' }],
+  ['🌍', { icon: 'languages', tone: 'indigo' }], ['🌎', { icon: 'languages', tone: 'indigo' }], ['🇺🇸', { icon: 'languages', tone: 'indigo' }],
+  ['🇬🇧', { icon: 'languages', tone: 'indigo' }], ['🇧🇷', { icon: 'languages', tone: 'indigo' }], ['🇪🇸', { icon: 'languages', tone: 'indigo' }],
+  ['🤖', { icon: 'bot', tone: 'violet' }], ['⚡', { icon: 'bot', tone: 'violet' }]
+]);
+
+const KEYWORD_ICON_RULES = [
+  [/\b(exercicio|quiz|treino|pratica|desafio|simulado)\b/, 'puzzle', 'indigo'],
+  [/\b(aula|curso|estudo|ensino|aluno|prova|didatic|professor|aprend)\b/, 'graduationCap', 'sky'],
+  [/\b(livro|leitura|resumo|artigo|capitulo|fichamento|biblio)\b/, 'bookOpen', 'teal'],
+  [/\b(fala|voz|audio|pronuncia|conversacao|dialogo|oratoria|entrevista|podcast)\b/, 'mic', 'violet'],
+  [/\b(html|css|js|javascript|typescript|codigo|code|pagina|site|web|sql|python|script|bug|api|dev)\b/, 'code2', 'slate'],
+  [/\b(acordao|sentenca|peticao|juridic|direito|processo|lei|contrato|parecer|tese|recurso|pje|decisao)\b/, 'scale', 'indigo'],
+  [/\b(redacao|escrever|texto|reescrever|revisao|copy|post|oficio)\b/, 'penLine', 'sky'],
+  [/\b(avaliar|melhorar|analise|auditoria|critica|pesquisa|diagnostico|verificar)\b/, 'searchCheck', 'teal'],
+  [/\b(dados|tabela|planilha|grafico|relatorio|metrica|financeir|orcamento)\b/, 'barChart', 'mint'],
+  [/\b(email|e-mail|mensagem|carta|whatsapp|resposta|comunicado)\b/, 'mail', 'sky'],
+  [/\b(plano|planejamento|roteiro|checklist|lista|tarefa|rotina|cronograma|etapa)\b/, 'listChecks', 'mint'],
+  [/\b(ideia|criativ|brainstorm|estrategia|objetivo|marketing|titulo)\b/, 'lightbulb', 'violet'],
+  [/\b(traduz|traducao|ingles|english|espanhol|idioma|translate)\b/, 'languages', 'indigo'],
+  [/\b(prompt|agente|ia|ai|gpt|claude|gemini|sistema)\b/, 'bot', 'violet']
+];
+
+const EMOJI_ATOM =
+  '(?:[0-9#*]\\uFE0F?\\u20E3' +
+  '|[\\u{1F1E6}-\\u{1F1FF}]{2}' +
+  '|\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?' +
+  '(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?)*)';
+const LEADING_EMOJIS_RE = new RegExp(`^\\s*((?:${EMOJI_ATOM}\\s*)+)`, 'u');
+const EMOJI_TOKEN_RE = new RegExp(EMOJI_ATOM, 'gu');
+
+function stripVisualEmojiPrefix(rawName) {
+  const name = String(rawName || '');
+  const match = name.match(LEADING_EMOJIS_RE);
+  if (!match) return { tokens: [], cleanName: name };
+  const tokens = (match[1].match(EMOJI_TOKEN_RE) || [])
+    .map(t => t.replace(/[\uFE0E\uFE0F\p{Emoji_Modifier}]/gu, ''));
+  const stripped = name.slice(match[0].length).trim();
+  return { tokens, cleanName: stripped || name };
+}
+
+function resolveModelVisual(rawName) {
+  const { tokens, cleanName } = stripVisualEmojiPrefix(rawName);
+  for (const tk of tokens) {
+    const hit = EMOJI_ICON_MAP.get(tk);
+    if (hit) return { icon: hit.icon, tone: hit.tone, cleanName };
+  }
+  const n = norm(cleanName);
+  for (const [re, icon, tone] of KEYWORD_ICON_RULES) {
+    if (re.test(n)) return { icon, tone, cleanName };
+  }
+  return { icon: 'sparkles', tone: 'neutral', cleanName };
+}
 
 const state = {
   user: null, authReady: false, models: [], current: null, mode: 'list', // 'list' | 'use' | 'edit'
@@ -253,7 +346,7 @@ function syncThemeMeta(pref) {
   const root = document.documentElement;
   const splashActive = root.classList.contains('splash-active');
   const computedBg = getComputedStyle(root).getPropertyValue('--bg').trim();
-  const fallbackBg = (pref === 'dark' || (pref === 'auto' && darkSchemeMQ.matches)) ? '#0b0e14' : '#eef1f6';
+  const fallbackBg = (pref === 'dark' || (pref === 'auto' && darkSchemeMQ.matches)) ? '#0b0e14' : '#e9edf5';
   const resolvedColor = computedBg || fallbackBg;
 
   document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
@@ -1108,20 +1201,30 @@ function renderItemHtml(m, opts = {}) {
   const rowKey = `${keyPrefix}:${m.id}`;
   const isFlash = ui.flashIds.has(m.id);
   const isDirect = n === 0;
+  const visual = !isSub ? resolveModelVisual(m.name) : null;
+  const displayName = visual ? visual.cleanName : m.name;
+  const modelIconHtml = visual
+    ? `<span class="model-ic tone-${visual.tone}" aria-hidden="true">${MODEL_ICONS[visual.icon]}</span>`
+    : '';
 
   const favBtn = `<button class="fav-btn ${m.fav ? 'on' : ''}" type="button" data-act="fav" data-id="${m.id}" aria-label="${m.fav ? 'Remover dos favoritos' : 'Favoritar'} ${esc(m.name)}" title="${m.fav ? 'Favorito (clique para remover)' : 'Fixar nos favoritos'}">${I.star}</button>`;
 
   const word = childCount === 1 ? 'subprompt' : 'subprompts';
   const pillLabel = subPillText || String(childCount);
   const subToggleBtn = (!isSub && childCount > 0)
-    ? `<button class="sub-toggle ${hasNextHidden ? 'has-next' : ''} ${isDoneHidden ? 'is-done' : ''}" type="button" data-act="toggle-sub" data-id="${m.id}" aria-expanded="${isExpanded}" aria-controls="subs-${m.id}" ${toggleDisabled ? 'disabled aria-disabled="true"' : ''} aria-label="${toggleDisabled ? `${childCount} ${word} exibidos na busca` : `${isExpanded ? 'Recolher' : 'Expandir'} ${childCount} ${word} de ${esc(m.name)}`}" title="${toggleDisabled ? 'Subprompts exibidos automaticamente na busca' : (isExpanded ? 'Recolher subprompts' : `Expandir ${childCount} ${word}`)}">${I.chev}<span>${esc(pillLabel)}</span></button>`
+    ? `<button class="sub-toggle ${hasNextHidden ? 'has-next' : ''} ${isDoneHidden ? 'is-done' : ''}" type="button" data-act="toggle-sub" data-id="${m.id}" aria-expanded="${isExpanded}" aria-controls="subs-${m.id}" ${toggleDisabled ? 'disabled aria-disabled="true"' : ''} aria-label="${toggleDisabled ? `${childCount} ${word} exibidos na busca` : `${isExpanded ? 'Recolher' : 'Expandir'} ${childCount} ${word} de ${esc(m.name)}`}" title="${toggleDisabled ? 'Subprompts exibidos automaticamente na busca' : (isExpanded ? 'Recolher subprompts' : `Expandir ${childCount} ${word}`)}">${I.layers}<span class="sub-count">${esc(pillLabel)}</span>${I.chevDown}</button>`
     : '';
 
+  const playAria = isDirect
+    ? `Executar diretamente: ${esc(m.name)}`
+    : `Abrir campos de: ${esc(m.name)}`;
   const playTitle = isDirect
-    ? 'Copiar em 1-Clique (Shift+Clique para abrir painel)'
+    ? (childCount > 0
+        ? 'Copiar em 1-Clique e iniciar sequência (Shift+Clique para abrir painel)'
+        : 'Copiar em 1-Clique (Shift+Clique para abrir painel)')
     : `Preencher ${n} ${n === 1 ? 'campo' : 'campos'} e copiar`;
   const playIcon = isFlash ? I.check : (isDirect ? I.bolt : I.play);
-  const playBtn = `<button class="play-btn ${isDirect ? 'direct' : ''} ${isFlash ? 'is-copied' : ''}" type="button" data-act="play" data-id="${m.id}" data-direct="${isDirect ? '1' : '0'}" ${parentId ? `data-parent="${parentId}"` : ''} aria-label="Executar ${esc(m.name)}" title="${playTitle}">${playIcon}</button>`;
+  const playBtn = `<button class="play-btn ${isDirect ? 'direct' : ''} ${isFlash ? 'is-copied' : ''}" type="button" data-act="play" data-id="${m.id}" data-direct="${isDirect ? '1' : '0'}" ${parentId ? `data-parent="${parentId}"` : ''} aria-label="${playAria}" title="${playTitle}">${playIcon}</button>`;
 
   const orderBtns = (isSub && canReorder && stepTotal > 1)
     ? `<span class="ord-grp">
@@ -1142,7 +1245,8 @@ function renderItemHtml(m, opts = {}) {
   return `<${tag} class="item ${isSub ? 'is-sub' : ''} ${ctxOnly ? 'ctx-only' : ''} ${m.id === state.current ? 'active' : ''} ${wasCopied ? 'was-copied' : ''} ${isFlash ? 'just-copied-flash' : ''} ${isNextStep ? 'is-next-step' : ''}" data-flip-id="${rowKey}" data-item-id="${m.id}" style="--stagger-i:${stepIdx ?? 0}">
     ${favBtn}
     <button class="open" type="button" data-act="open" data-id="${m.id}" ${parentId ? `data-parent="${parentId}"` : ''} title="Abrir ${esc(m.name)}">
-      <span class="item-body"><span class="item-title-row">${syncDot}${stepIndicator}<span class="n">${esc(m.name)}</span></span>${metaRowHtml}</span>
+      ${modelIconHtml}
+      <span class="item-body"><span class="item-title-row">${syncDot}${stepIndicator}<span class="n">${esc(displayName)}</span></span>${metaRowHtml}</span>
     </button>
     ${subToggleBtn}
     ${acts}
@@ -1164,14 +1268,21 @@ function renderList() {
     countEl.hidden = !isSignedIn;
     if (subCount > 0) {
       const unit = subCount > 1 ? 'subs' : 'sub';
-      countEl.innerHTML = `${mains.length} · ${subCount}<span class="count-unit"> ${unit}</span>`;
-      const fullLabel = `${mains.length} modelos principais e ${subCount} ${subCount > 1 ? 'subprompts' : 'subprompt'}`;
+      const fullLabel = `${mains.length} ${mains.length === 1 ? 'modelo principal' : 'modelos principais'} e ${subCount} ${subCount === 1 ? 'subprompt' : 'subprompts'}`;
+      countEl.innerHTML =
+        `<span class="count-part" aria-hidden="true">${I.doc}<span>${mains.length}</span></span>` +
+        `<span class="count-sep" aria-hidden="true">·</span>` +
+        `<span class="count-part count-part-sub" aria-hidden="true">${I.layers}<span>${subCount}</span><span class="count-unit"> ${unit}</span></span>` +
+        `<span class="sr-only">${esc(fullLabel)}</span>`;
       countEl.title = fullLabel;
       countEl.setAttribute('aria-label', fullLabel);
     } else {
-      countEl.textContent = String(state.models.length);
-      countEl.title = 'Total de modelos salvos';
-      countEl.removeAttribute('aria-label');
+      const fullLabel = `${state.models.length} ${state.models.length === 1 ? 'modelo salvo' : 'modelos salvos'}`;
+      countEl.innerHTML =
+        `<span class="count-part" aria-hidden="true">${I.doc}<span>${state.models.length}</span></span>` +
+        `<span class="sr-only">${esc(fullLabel)}</span>`;
+      countEl.title = fullLabel;
+      countEl.setAttribute('aria-label', fullLabel);
     }
   }
   if (orgEl) orgEl.hidden = !isSignedIn || !state.models.length;
@@ -2373,7 +2484,7 @@ function renderDock() {
       dock.hidden = false;
       const nextStep = getActiveRoutineNextStep();
       const nextBtn = nextStep
-        ? b('next-step', I.play, `Próximo: ${nextStep.sub.name}`, {
+        ? b('next-step', (nextStep.sub._fields?.length === 0) ? I.bolt : I.play, `Próximo: ${nextStep.sub.name}`, {
             cls: 'next-step-dk',
             kbd: 'Alt ↵',
             title: `Executar etapa ${nextStep.idx + 1}: ${nextStep.sub.name}`

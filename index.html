@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Prompteca</title>
-<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#e9edf5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0e14" media="(prefers-color-scheme: dark)">
 <!-- Bootstrap síncrono de tema + detecção do modo instalado (antes do CSS): aplica preferência salva
      e fixa a splash em #f4f2ed no standalone para emendar com a splash nativa do Android. -->
@@ -45,11 +45,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"></noscript>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <!-- Download paralelo dos módulos ES.
      ATENÇÃO NO DEPLOY: as versões abaixo devem ser idênticas às do <script type="module"> e dos imports em app.js.
      Ao mudar firebase.js ou markdown.js, suba também a versão de app.js (o import muda) e a daqui. -->
-<link rel="modulepreload" href="app.js?v=9">
+<link rel="modulepreload" href="app.js?v=10">
 <link rel="modulepreload" href="firebase.js?v=3">
 <link rel="modulepreload" href="markdown.js?v=4">
 <script defer src="pwa.js?v=3"></script>
@@ -58,7 +58,17 @@
 <div class="splash" id="splash" role="status" aria-label="Carregando Prompteca">
   <div class="splash-card">
     <div class="splash-logo">
-      <img src="image/android-chrome-192x192.png?v=2" alt="" width="64" height="64" fetchpriority="high" decoding="sync">
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="pmtSplashGearGrad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="var(--brand-primary-hi)"/>
+            <stop offset="100%" stop-color="var(--brand-primary)"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#pmtSplashGearGrad)" fill-rule="evenodd" clip-rule="evenodd" d="M14.1 3.6a1.9 1.9 0 0 1 3.8 0l.35 1.85a9.9 9.9 0 0 1 2.25.93l1.56-1.06a1.9 1.9 0 0 1 2.68 2.68l-1.06 1.56c.4.7.72 1.46.93 2.25l1.85.35a1.9 1.9 0 0 1 0 3.8l-1.85.35a9.9 9.9 0 0 1-.93 2.25l1.06 1.56a1.9 1.9 0 0 1-2.68 2.68l-1.56-1.06a9.9 9.9 0 0 1-2.25.93l-.35 1.85a1.9 1.9 0 0 1-3.8 0l-.35-1.85a9.9 9.9 0 0 1-2.25-.93l-1.56 1.06a1.9 1.9 0 0 1-2.68-2.68l1.06-1.56a9.9 9.9 0 0 1-.93-2.25l-1.85-.35a1.9 1.9 0 0 1 0-3.8l1.85-.35c.21-.79.53-1.55.93-2.25l-1.06-1.56a1.9 1.9 0 0 1 2.68-2.68l1.56 1.06c.7-.4 1.46-.72 2.25-.93l.35-1.85ZM16 10.2a5.8 5.8 0 1 0 0 11.6 5.8 5.8 0 0 0 0-11.6Z"/>
+        <circle cx="16" cy="16" r="4.2" stroke="var(--brand-slate)" stroke-width="1.6"/>
+        <path d="M14.7 13.7 17.5 16l-2.8 2.3" stroke="var(--brand-slate)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
     </div>
     <strong class="splash-title">Prompteca</strong>
     <div class="splash-bar" aria-hidden="true"><span></span></div>
@@ -71,7 +81,19 @@
     <div class="side-head">
       <div class="brand-row">
         <div class="brand">
-          <img src="image/android-chrome-192x192.png?v=2" alt="" width="32" height="32">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="pmtGearGrad" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="var(--brand-primary-hi)"/>
+                  <stop offset="100%" stop-color="var(--brand-primary)"/>
+                </linearGradient>
+              </defs>
+              <path fill="url(#pmtGearGrad)" fill-rule="evenodd" clip-rule="evenodd" d="M14.1 3.6a1.9 1.9 0 0 1 3.8 0l.35 1.85a9.9 9.9 0 0 1 2.25.93l1.56-1.06a1.9 1.9 0 0 1 2.68 2.68l-1.06 1.56c.4.7.72 1.46.93 2.25l1.85.35a1.9 1.9 0 0 1 0 3.8l-1.85.35a9.9 9.9 0 0 1-.93 2.25l1.06 1.56a1.9 1.9 0 0 1-2.68 2.68l-1.56-1.06a9.9 9.9 0 0 1-2.25.93l-.35 1.85a1.9 1.9 0 0 1-3.8 0l-.35-1.85a9.9 9.9 0 0 1-2.25-.93l-1.56 1.06a1.9 1.9 0 0 1-2.68-2.68l1.06-1.56a9.9 9.9 0 0 1-.93-2.25l-1.85-.35a1.9 1.9 0 0 1 0-3.8l1.85-.35c.21-.79.53-1.55.93-2.25l-1.06-1.56a1.9 1.9 0 0 1 2.68-2.68l1.56 1.06c.7-.4 1.46-.72 2.25-.93l.35-1.85ZM16 10.2a5.8 5.8 0 1 0 0 11.6 5.8 5.8 0 0 0 0-11.6Z"/>
+              <circle cx="16" cy="16" r="4.2" stroke="var(--brand-slate)" stroke-width="1.6"/>
+              <path d="M14.7 13.7 17.5 16l-2.8 2.3" stroke="var(--brand-slate)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
           <span>Prompteca</span>
         </div>
         <div class="head-right">
@@ -134,11 +156,6 @@
         </div>
         <button class="toggle-all-btn" id="toggleAllSubsBtn" type="button" aria-pressed="false" aria-label="Expandir todos os subprompts" title="Expandir todos os subprompts" hidden></button>
       </div>
-      <div class="filter-bar" id="filterBar" role="tablist" aria-label="Filtrar modelos">
-        <button class="filter-chip" type="button" data-filter="all" aria-pressed="true">Todos</button>
-        <button class="filter-chip" type="button" data-filter="fav" aria-pressed="false">Favoritos</button>
-        <button class="filter-chip" type="button" data-filter="subs" aria-pressed="false">Subprompts</button>
-      </div>
       <div class="install-bar install-only" id="installBar" role="region" aria-label="Instalação do aplicativo" hidden>
         <span class="install-bar-txt">Salvar Prompteca na tela inicial como app</span>
         <button class="install-bar-go" id="installBarBtn" type="button">Instalar</button>
@@ -149,6 +166,20 @@
     </div>
     <div class="status" id="status" role="alert" aria-live="assertive" hidden></div>
     <ul class="list" id="list"></ul>
+    <div class="filter-bar" id="filterBar" role="group" aria-label="Filtrar modelos">
+      <button class="filter-chip" type="button" data-filter="all" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span class="filter-lbl">Todos</span>
+      </button>
+      <button class="filter-chip" type="button" data-filter="fav" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span class="filter-lbl">Favoritos</span>
+      </button>
+      <button class="filter-chip" type="button" data-filter="subs" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4.5-9 4.5-9-4.5L12 2Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg>
+        <span class="filter-lbl">Subprompts</span>
+      </button>
+    </div>
   </main>
 
   <section class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="title" tabindex="-1" hidden>
@@ -169,6 +200,6 @@
 </div>
 <div class="scrim" id="scrim"></div>
 
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>
